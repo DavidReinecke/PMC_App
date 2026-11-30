@@ -1,0 +1,90 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Position } from '@/data/types'
+
+export const positionLabel = (p: Position) => `${p.positionId} · ${p.title} — ${p.status === 'Filled' && p.incumbent ? p.incumbent : 'Vacant'}`
+const LIMIT = 40
+
+interface Props {
+  positions: Position[]
+  /** Positions that cannot be chosen (the position itself and everyone below it). */
+  exclude: Set<string>
+  onPick: (id: string | null) => void
+  onCancel?: () => void
+  autoFocus?: boolean
+  placeholder?: string
+  allowTop?: boolean
+}
+
+/** Type a position number, title or person's name to find a supervisor, then click or press Enter. */
+export default function SupervisorPicker({ positions, exclude, onPick, onCancel, autoFocus, placeholder = 'Search by position number, title or name…', allowTop = true }: Props) {
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(!!autoFocus)
+  const [hi, setHi] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const [rect, setRect] = useState<{ top: number; left: number; width: number } | null>(null)
+
+  const { rows, total } = useMemo(() => {
+    const tokens = q.toLowerCase().split(/\s+/).filter(Boolean)
+    const scored: { p: Position; s: number }[] = []
+    for (const p of positions) {
+      if (exclude.has(p.id)) continue
+      const hay = `${p.positionId} ${p.title} ${p.incumbent} ${p.unitName} ${p.status === 'Vacant' ? 'vacant' : ''}`.toLowerCase()
+      if (!tokens.every((t) => hay.includes(t))) continue
+      const id = p.positionId.toLowerCase(), who = p.incumbent.toLowerCase()
+      const s = tokens.some((t) => id.startsWith(t)) ? 0 : tokens.some((t) => who.split(/\s+/).some((w) => w.startsWith(t))) ? 1 : 2
+      scored.push({ p, s })
+    }
+    scored.sort((a, b) => a.s - b.s || a.p.positionId.localeCompare(b.p.positionId))
+    return { rows: scored.slice(0, LIMIT).map((x) => x.p), total: scored.length }
+  }, [positions, exclude, q])
+  const showTop = allowTop && !q.trim()
+  const count = rows.length + (showTop ? 1 : 0)
+  useEffect(() => { setHi(0) }, [q])
+
+  // The list floats above the table so a scrolling table cannot clip it
+  const place = () => { const r = input.current?.getBoundingClientRect(); if (r) setRect({ top: r.bottom + 2, left: r.left, width: Math.max(r.width, 340) }) }
+  useLayoutEffect(() => {
+    if (!open) return
+    place()
+    window.addEventListener('scroll', place, true); window.addEventListener('resize', place)
+    return () => { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place) }
+  }, [open])
+  useEffect(() => { if (autoFocus) input.current?.focus() }, [autoFocus])
+
+  function pick(i: number) {
+    if (showTop && i === 0) { onPick(null) } else { const p = rows[i - (showTop ? 1 : 0)]; if (p) onPick(p.id) }
+    setQ(''); setOpen(false)
+  }
+  function onKey(e: React.KeyboardEvent) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, count - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)) }
+    else if (e.key === 'Enter') { e.preventDefault(); if (open && count) pick(hi) }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); onCancel?.() }
+  }
+
+  return (
+    <div className="sp" ref={box} onClick={(e) => e.stopPropagation()}
+      onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node)) { setOpen(false); onCancel?.() } }}>
+      <input ref={input} type="text" role="combobox" aria-expanded={open} aria-autocomplete="list" aria-label="Search for a supervisor"
+        placeholder={placeholder} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKey} />
+      {open && rect && (
+        <ul className="sp-list" role="listbox" style={{ top: rect.top, left: rect.left, width: rect.width }}>
+          {showTop && <li role="option" aria-selected={hi === 0} className={'sp-top' + (hi === 0 ? ' on' : '')} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(0)} onClick={() => pick(0)}>— Top position (reports to no one) —</li>}
+          {rows.map((p, i) => {
+            const idx = i + (showTop ? 1 : 0)
+            return (
+              <li key={p.id} role="option" aria-selected={hi === idx} className={hi === idx ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(idx)} onClick={() => pick(idx)}>
+                <span className="mono">{p.positionId}</span> <span>{p.title}</span>
+                <span className={p.status === 'Filled' && p.incumbent ? 'sp-who' : 'sp-who vacant-text'}>{p.status === 'Filled' && p.incumbent ? p.incumbent : 'Vacant'}</span>
+                <span className="mute small"> {p.unitName}</span>
+              </li>
+            )
+          })}
+          {!rows.length && <li className="sp-empty">No position matches “{q}”.</li>}
+          {total > LIMIT && <li className="sp-empty">Showing {LIMIT} of {total}. Keep typing to narrow it down.</li>}
+        </ul>
+      )}
+    </div>
+  )
+}

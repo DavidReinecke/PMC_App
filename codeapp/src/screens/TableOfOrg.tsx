@@ -1,38 +1,19 @@
 import { useMemo, useState } from 'react'
-import type { Detail, HiringAction, Position } from '@/data/types'
+import type { Detail, HiringAction } from '@/data/types'
 import { invalidSupervisors, setSupervisor } from '@/data/services'
 import { Tag, useAction, type Ctx } from '@/ui/kit'
+import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
 import { compareUnits } from '@/data/sort'
 import { STAGE_TONE } from './Vacancies'
 
 interface Props extends Ctx { details: Detail[]; hiring: HiringAction[]; selectedId: string | null; onSelect: (id: string) => void }
 const daysSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 86400000)) : 0)
-const label = (p: Position) => `${p.positionId} · ${p.title} — ${p.status === 'Filled' ? p.incumbent : 'Vacant'}`
-
-/** Choose who a position reports to. Positions that would make a loop are left out. */
-function SupervisorSelect({ positions, exclude, value, onPick, onCancel, autoFocus }: {
-  positions: Position[]; exclude: Set<string>; value: string; onPick: (id: string | null) => void; onCancel?: () => void; autoFocus?: boolean
-}) {
-  const groups = useMemo(() => {
-    const m = new Map<string, Position[]>()
-    for (const p of positions) if (!exclude.has(p.id)) m.set(p.unitName || 'No unit', [...(m.get(p.unitName || 'No unit') ?? []), p])
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([unit, list]) => [unit, list.sort((a, b) => a.positionId.localeCompare(b.positionId))] as const)
-  }, [positions, exclude])
-  return (
-    <select autoFocus={autoFocus} value={value} onClick={(e) => e.stopPropagation()} onBlur={onCancel}
-      onChange={(e) => onPick(e.target.value === '' ? null : e.target.value === '__none' ? null : e.target.value)} aria-label="Reports to">
-      <option value="" disabled={!!value}>{value ? 'Choose a supervisor…' : 'Choose a supervisor…'}</option>
-      <option value="__none">— Top position (reports to no one) —</option>
-      {groups.map(([unit, list]) => <optgroup key={unit} label={unit}>{list.map((p) => <option key={p.id} value={p.id}>{label(p)}</option>)}</optgroup>)}
-    </select>
-  )
-}
-
 export default function TableOfOrg(c: Props) {
   const { positions, units, details, hiring, selectedId, onSelect, access } = c
   const [q, setQ] = useState('')
   const [status, setStatus] = useState<'All' | 'Filled' | 'Vacant'>('All')
   const [unit, setUnit] = useState('All units')
+  const [title, setTitle] = useState('All titles')
   const [editing, setEditing] = useState<string | null>(null)     // position id whose Reports to is being changed
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [bulkKey, setBulkKey] = useState(0)
@@ -51,12 +32,20 @@ export default function TableOfOrg(c: Props) {
   // The hiring action in progress for each vacant position
   const stageOf = useMemo(() => new Map(hiring.map((h) => [h.positionId, h.stage] as const)), [hiring])
 
+  // Titles that exist in the chosen unit, with how many positions carry each
+  const titleOptions = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const p of positions) if (unit === 'All units' || p.unitName === unit) m.set(p.title, (m.get(p.title) ?? 0) + 1)
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+  }, [positions, unit])
+  const effTitle = title === 'All titles' || titleOptions.some(([t]) => t === title) ? title : 'All titles'
   const rows = useMemo(() => positions.filter((p) => {
     const boss = p.supervisorId ? byId.get(p.supervisorId) : undefined
     return (status === 'All' || p.status === status) &&
       (unit === 'All units' || p.unitName === unit) &&
+      (effTitle === 'All titles' || p.title === effTitle) &&
       (!q || `${p.positionId} ${p.title} ${p.incumbent} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
-  }).sort((x, y) => x.positionId.localeCompare(y.positionId)), [positions, byId, detailers, q, status, unit])
+  }).sort((x, y) => x.positionId.localeCompare(y.positionId)), [positions, byId, detailers, q, status, unit, effTitle])
   const unitNames = ['All units', ...Array.from(new Set([...units.map((u) => u.name), ...positions.map((p) => p.unitName)])).sort(compareUnits)]
 
   const canEdit = access.canEditReports
@@ -89,7 +78,8 @@ export default function TableOfOrg(c: Props) {
     <div className="page">
       <div className="filters">
         <input className="search" placeholder="Search position, title, person or supervisor" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={unit} onChange={(e) => setUnit(e.target.value)}>{unitNames.map((u) => <option key={u}>{u}</option>)}</select>
+        <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Unit">{unitNames.map((u) => <option key={u}>{u}</option>)}</select>
+        <select value={effTitle} onChange={(e) => setTitle(e.target.value)} aria-label="Title"><option>All titles</option>{titleOptions.map(([t, n]) => <option key={t} value={t}>{t} ({n})</option>)}</select>
         <div className="seg" role="group" aria-label="Status">
           {(['All', 'Filled', 'Vacant'] as const).map((s) => <button key={s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>{s}</button>)}
         </div>
@@ -99,7 +89,7 @@ export default function TableOfOrg(c: Props) {
         <div className="bulkbar">
           <b>{checked.size} selected</b>
           <span>Move to report to</span>
-          <SupervisorSelect key={bulkKey} positions={positions} exclude={bulkExclude} value="" onPick={(id) => { if (window.confirm(`Move ${checked.size} position${checked.size > 1 ? 's' : ''} to report to ${id ? label(byId.get(id)!) : 'no one (top positions)'}?`)) move([...checked], id) }} />
+          <SupervisorPicker key={bulkKey} positions={positions} exclude={bulkExclude} onPick={(id) => { if (window.confirm(`Move ${checked.size} position${checked.size > 1 ? 's' : ''} to report to ${id ? positionLabel(byId.get(id)!) : 'no one (top positions)'}?`)) move([...checked], id) }} />
           <button className="btn small" onClick={() => setChecked(new Set())}>Clear selection</button>
         </div>
       )}
@@ -121,7 +111,7 @@ export default function TableOfOrg(c: Props) {
                   <td>{p.status === 'Filled' ? p.incumbent : <><span className="vacant-text">Vacant</span>{detailers.get(p.id) ? <span className="detailer"> - Detailer {detailers.get(p.id)!.join(', ')}</span> : p.previousIncumbent ? <span className="vacant-text"> · was {p.previousIncumbent}</span> : null}</>}</td>
                   <td className="reports" onClick={(e) => { if (editing === p.id) e.stopPropagation() }}>
                     {editing === p.id ? (
-                      <SupervisorSelect autoFocus positions={positions} exclude={invalidSupervisors(p, positions)} value="" onPick={(id) => move([p.id], id)} onCancel={() => { if (!a.busy) setEditing(null) }} />
+                      <SupervisorPicker autoFocus positions={positions} exclude={invalidSupervisors(p, positions)} onPick={(id) => move([p.id], id)} onCancel={() => { if (!a.busy) setEditing(null) }} />
                     ) : (
                       <div className="repline">
                         <span>{boss ? <>{boss.positionId} · {boss.title}<div className="mute small">{boss.status === 'Filled' ? boss.incumbent : 'Vacant'}</div></> : <span className="mute">— Top position —</span>}</span>

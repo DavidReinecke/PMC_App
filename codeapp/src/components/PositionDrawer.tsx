@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Position } from '@/data/types'
 import { descendantIds, type Access } from '@/data/access'
+import SupervisorPicker, { positionLabel } from './SupervisorPicker'
 
 interface Props {
   position: Position
@@ -32,13 +33,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
   const [supId, setSupId] = useState('')
   const canEditSup = access.canEditReports && !!onSetSupervisor
   // A position cannot report to itself or to anyone below it, which would make a loop.
-  const supChoices = (() => {
-    const blocked = descendantIds(new Set([p.id]), all)
-    const list = all.filter((x) => !blocked.has(x.id))
-    const groups = new Map<string, Position[]>()
-    list.forEach((x) => { const k = x.unitName || 'No unit'; groups.set(k, [...(groups.get(k) ?? []), x]) })
-    return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([unit, ps]) => [unit, ps.sort((a, b) => a.positionId.localeCompare(b.positionId))] as const)
-  })()
+  const supBlocked = descendantIds(new Set([p.id]), all)
   async function saveSup() {
     if (!onSetSupervisor) return
     setBusy(true); setErr('')
@@ -103,16 +98,8 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
         {editingSup && (
           <div className="sec">
             <h3>Change who this position reports to</h3>
-            <label className="field"><span>Reports to</span>
-              <select value={supId} onChange={(e) => setSupId(e.target.value)}>
-                <option value="">None (top position)</option>
-                {supChoices.map(([unit, ps]) => (
-                  <optgroup key={unit} label={unit}>
-                    {ps.map((x) => <option key={x.id} value={x.id}>{x.positionId} · {x.title}{x.status === 'Filled' && x.incumbent ? ` · ${x.incumbent}` : ' · Vacant'}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+            <div className="selbox">{supId ? (() => { const x = all.find((y) => y.id === supId); return x ? positionLabel(x) : '—' })() : 'None (top position)'}</div>
+            <SupervisorPicker positions={all} exclude={supBlocked} onPick={(id) => setSupId(id ?? '')} />
             {err && <div className="err">{err}</div>}
             <div className="row">
               <button className="btn pri" disabled={busy || supId === (p.supervisorId ?? '')} onClick={saveSup}>Save</button>

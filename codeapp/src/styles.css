@@ -180,3 +180,12 @@ th.chk, td.chk { width: 32px; }
 td.reports { min-width: 220px; max-width: 320px; }
 td.reports select { max-width: 300px; width: 100%; }
 .repline { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.sp { position: relative; min-width: 240px; }
+.sp input { width: 100%; }
+.sp-list { position: fixed; z-index: 50; margin: 0; padding: 4px; list-style: none; max-height: 300px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+.sp-list li { padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.sp-list li.on { background: color-mix(in srgb, var(--sel) 18%, transparent); }
+.sp-list li .sp-who { margin-left: auto; font-weight: 600; }
+.sp-list li.sp-empty { cursor: default; color: var(--mute); font-size: 12.5px; }
+.sp-top { font-style: italic; }
+.selbox { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
