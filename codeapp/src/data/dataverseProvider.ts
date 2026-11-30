@@ -336,11 +336,6 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     async createRoleRow(r) { return mapRole(await make(S.role, 'wfp_roleassignmentid', roleRow(r))) },
     async updateRoleRow(id, patch) { return mapRole(await change(S.role, id, roleRow(patch))) },
 
-    async deleteRows(kind, ids) {
-      const svc = { step: S.step, hiringAction: S.ha, request: S.req, incumbentUpdate: S.inc, position: S.pos }[kind]
-      for (const id of ids) { const r = await svc.delete(id); if (!r.success) fail('Could not delete a demo row', r.error) }
-    },
-
     async listPayRates() {
       return (await all(S.rate)).map((r): PayRate => ({
         plan: PAYPLAN.toLabel(r.wfp_payplan) ?? 'GS', grade: r.wfp_grade ?? 0, step: r.wfp_step ?? 1,

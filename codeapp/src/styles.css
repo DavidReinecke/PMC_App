@@ -173,3 +173,10 @@ td.empty { text-align: center; color: var(--mute); padding: 28px; }
 
 .detailer { color: var(--sel); font-weight: 600; }
 .stage-line { margin-top: 4px; }
+.bulkbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--sel) 10%, var(--bg)); }
+.bulkbar select { max-width: 420px; }
+.tohint { margin: 4px 0 8px; }
+th.chk, td.chk { width: 32px; }
+td.reports { min-width: 220px; max-width: 320px; }
+td.reports select { max-width: 300px; width: 100%; }
+.repline { display: flex; gap: 8px; align-items: center; justify-content: space-between; }

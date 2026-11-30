@@ -90,3 +90,17 @@ Choices made without a canvas equivalent, worth reviewing: clearing an "Add posi
 - There is no series column in Dataverse, so the Series line is hidden in the position panel.
 - Grade is stored in Full performance grade (`wfp_topgrade`). The Grade range text column is filled with, for example, GS-12 when a position is created from a request.
 - Publish loop from `codeapp`: `npm.cmd run build`, then `pa.cmd app push --solution-id <GUID>`.
+
+## Geographic areas
+
+The app is limited to the Northern Rockies for now. The list lives in `codeapp/src/config.ts` (`ENABLED_AREAS`). Everything is still stored per geographic area, so adding another area later needs no data changes:
+
+1. Add the area to the Geographic Area table, with its units and positions.
+2. Add its code or name to `ENABLED_AREAS`, for example `['Northern Rockies', 'Great Basin']`.
+3. Give the people there a Role Assignment for that area.
+
+With more than one area listed, chiefs and data administrators get an area picker in the header. Everyone else sees only their own area.
+
+## Reporting lines
+
+On Tables of Organization every position shows who it reports to. Data administrators and chiefs can change it: click Change on a row, or tick several rows and move them together. Loops are refused (a position cannot report to itself or to anyone below it). Choose "Top position" to clear the supervisor. The Org Chart follows these changes.

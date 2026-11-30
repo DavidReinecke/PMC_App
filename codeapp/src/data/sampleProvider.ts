@@ -1,7 +1,7 @@
 import type { DataProvider } from './provider'
 import type { Person, Position, RoleAssignment } from './types'
 import { AREAS, POSITIONS, UNITS } from './sample'
-import { DEMO_SPLITS, DETAILS, EVENTS, HIRING, LABOR, PAY_RATES, REQUESTS, ROLE_ROWS, STEPS, UPDATES } from './sampleSeed'
+import { SAMPLE_SPLITS, DETAILS, EVENTS, HIRING, LABOR, PAY_RATES, REQUESTS, ROLE_ROWS, STEPS, UPDATES } from './sampleSeed'
 
 const copy = <T,>(rows: T[]) => rows.map((r) => ({ ...r }))
 const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 40))
@@ -10,7 +10,7 @@ const nid = (p: string) => `${p}-${++seq}`
 
 // In-memory provider for local development and demos. Changes last until the page reloads.
 export function createSampleProvider(user: Person, roles: RoleAssignment[]): DataProvider {
-  const positions: Position[] = copy(POSITIONS).map((p) => ({ prepPercent: null, premiumOverride: null, ...p, ...DEMO_SPLITS[p.id] }))
+  const positions: Position[] = copy(POSITIONS).map((p) => ({ prepPercent: null, premiumOverride: null, ...p, ...SAMPLE_SPLITS[p.id] }))
   const hiring = copy(HIRING), steps = copy(STEPS), events = copy(EVENTS), details = copy(DETAILS)
   const requests = copy(REQUESTS), updates = copy(UPDATES), roleRows = copy(ROLE_ROWS), labor = copy(LABOR)
 
@@ -64,11 +64,6 @@ export function createSampleProvider(user: Person, roles: RoleAssignment[]): Dat
     listRoleRows: (a) => delay(copy(roleRows.filter((r) => a === null || r.areaId === a || r.allAreas))),
     createRoleRow: (r) => create(roleRows, 'RR', r),
     updateRoleRow: (id, patch) => update(roleRows, id, patch),
-
-    async deleteRows(kind, ids) {
-      const t = { step: steps, hiringAction: hiring, request: requests, incumbentUpdate: updates, position: positions }[kind] as { id: string }[]
-      for (const id of ids) { const i = t.findIndex((r) => r.id === id); if (i >= 0) t.splice(i, 1) }
-    },
 
     listPayRates: () => delay(copy(PAY_RATES)),
     listLaborSettings: () => delay(copy(labor)),

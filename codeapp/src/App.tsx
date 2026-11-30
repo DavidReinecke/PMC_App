@@ -5,6 +5,7 @@ import { createSampleProvider } from './data/sampleProvider'
 import { createDataverseProvider } from './data/dataverseProvider'
 import { computeAccess } from './data/access'
 import { getHostUser } from './host'
+import { ENABLED_AREAS, isEnabledArea } from './config'
 import OrgChart from './components/OrgChart'
 import PositionDrawer from './components/PositionDrawer'
 import TableOfOrg from './screens/TableOfOrg'
@@ -14,11 +15,10 @@ import Vacancies from './screens/Vacancies'
 import Approvals from './screens/Approvals'
 import Labor from './screens/Labor'
 import Roles from './screens/Roles'
-import Demo from './screens/Demo'
 import { applyIncumbent } from './data/services'
 import type { Ctx } from './ui/kit'
 
-type Tab = 'chart' | 'toe' | 'vac' | 'appr' | 'labor' | 'pmc' | 'inc' | 'roles' | 'demo'
+type Tab = 'chart' | 'toe' | 'vac' | 'appr' | 'labor' | 'pmc' | 'inc' | 'roles'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'chart', label: 'Org Chart' },
   { id: 'toe', label: 'Tables of Organization' },
@@ -28,7 +28,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'pmc', label: 'PMC Requests' },
   { id: 'inc', label: 'Incumbents' },
   { id: 'roles', label: 'Role Assignments' },
-  { id: 'demo', label: 'Demo data' },
 ]
 
 // "Preview as" choices, shown only with sample data so every role's view can be tried
@@ -77,9 +76,11 @@ export default function App() {
     [dv, user, host, preview],
   )
   const ready = host === null || (host !== undefined && dv !== undefined)
+  // Hosted in Power Apps the app must never show sample data as if it were real.
+  const blocked = !!host && dv === null
 
   useEffect(() => {
-    if (!ready) return
+    if (!ready || blocked) return
     let live = true
     ;(async () => {
       try {
@@ -92,11 +93,14 @@ export default function App() {
           if (!rows.some((x) => x.status === 'Active')) { roles = [{ role: 'Data administrator', areaId: null, allAreas: true }]; setup = true }
         }
         if (!live) return
-        setAreas(a); setRoles(roles); setSetupMode(setup); setAreaId((cur) => cur || a[0]?.id || '')
+        // Only the areas listed in config.ts. If none match, show them all and say so, rather than an empty app.
+        const shown = a.filter(isEnabledArea)
+        if (a.length && !shown.length) setLoadError(`No geographic area matches ${ENABLED_AREAS.join(', ')} (see src/config.ts). Showing all areas.`)
+        setAreas(shown.length ? shown : a); setRoles(roles); setSetupMode(setup); setAreaId((cur) => cur || (shown.length ? shown : a)[0]?.id || '')
       } catch (e) { if (live) setLoadError(String((e as Error)?.message ?? e)) }
     })()
     return () => { live = false }
-  }, [provider, ready, user.email])
+  }, [provider, ready, blocked, user.email])
 
   const load = useCallback(async () => {
     if (!areaId) return
@@ -127,7 +131,7 @@ export default function App() {
       <header className="top">
         <div className="brand">Workforce Planner</div>
         <nav className="tabs" aria-label="Sections">
-          {TABS.filter((t) => (t.id !== 'roles' && t.id !== 'demo') || access.isDA).map((t) => (
+          {TABS.filter((t) => t.id !== 'roles' || access.isDA).map((t) => (
             <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
           ))}
         </nav>
@@ -151,28 +155,30 @@ export default function App() {
       )}
       {!ready && <div className="banner"><span>Connecting to Dataverse…</span></div>}
       {loadError && <div className="banner err"><span><b>Could not load data.</b> {loadError}</span></div>}
-      {provider.kind === 'sample' && (
+      {blocked && (
+        <div className="banner err">
+          <span><b>Not connected to Dataverse.</b> The app cannot reach its tables, so it is showing no data. Tell the app owner.{loadError ? '' : ' (src/generated is missing or failed to load.)'}</span>
+        </div>
+      )}
+      {provider.kind === 'sample' && !host && (
         <div className="banner">
-          <span><b>Sample data.</b> {host ? `Signed in as ${host.name}. Dataverse tables are not connected, so ` : ''}{host ? 'c' : 'C'}hanges are not saved after you reload.</span>
-          {!host && (
-            <label>Preview as <select value={preview} onChange={(e) => { setPreview(Number(e.target.value)); setSelectedId(null) }}>
-              {PREVIEWS.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
-            </select></label>
-          )}
+          <span><b>Sample data</b> for development on a laptop. Changes are not saved after you reload.</span>
+          <label>Preview as <select value={preview} onChange={(e) => { setPreview(Number(e.target.value)); setSelectedId(null) }}>
+            {PREVIEWS.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
+          </select></label>
         </div>
       )}
       {notice && <div className="toast" role="status">{notice}</div>}
       <main className={'stage' + (showDrawer ? ' with-drawer' : '')}>
         <section className="main">
           {tab === 'chart' && <OrgChart positions={positions} unitNames={[...new Set(positions.map((p) => p.unitName))].sort()} selectedId={selectedId} onSelect={setSelectedId} />}
-          {tab === 'toe' && <TableOfOrg positions={positions} units={units} details={details} hiring={hiring} selectedId={selectedId} onSelect={setSelectedId} />}
+          {tab === 'toe' && <TableOfOrg {...ctx} details={details} hiring={hiring} selectedId={selectedId} onSelect={setSelectedId} />}
           {tab === 'vac' && <Vacancies {...ctx} />}
           {tab === 'appr' && <Approvals {...ctx} />}
           {tab === 'labor' && <Labor {...ctx} />}
           {tab === 'pmc' && <PmcRequests {...ctx} />}
           {tab === 'inc' && <Incumbents {...ctx} />}
           {tab === 'roles' && <Roles {...ctx} />}
-          {tab === 'demo' && <Demo {...ctx} />}
         </section>
         {showDrawer && selected && (
           <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} />
