@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Position } from '@/data/types'
+import { FIRST_UNIT, compareUnits } from '@/data/sort'
 import { NH, NW, buildTree, computeLayout, linkPaths } from './orgLayout'
 
 interface Props { positions: Position[]; unitNames: string[]; selectedId: string | null; onSelect: (id: string | null) => void }
@@ -37,7 +38,10 @@ function scopeToUnit(all: Position[], unit: string): { positions: Position[]; ct
 }
 
 export default function OrgChart({ positions: allPositions, unitNames, selectedId, onSelect }: Props) {
-  const [unit, setUnit] = useState(ALL_UNITS)
+  const [unit, setUnit] = useState(() => (unitNames.includes(FIRST_UNIT) ? FIRST_UNIT : ALL_UNITS))
+  // Positions load after the first render, so pick GA Staff once it appears. Only the first time.
+  const defaulted = useRef(unitNames.includes(FIRST_UNIT))
+  useEffect(() => { if (!defaulted.current && unitNames.includes(FIRST_UNIT)) { defaulted.current = true; setUnit(FIRST_UNIT) } }, [unitNames])
   const { positions, ctx } = useMemo(() => scopeToUnit(allPositions, unit), [allPositions, unit])
   const { byId, kids, roots } = useMemo(() => buildTree(positions), [positions])
   const rootId = roots[0]
@@ -81,6 +85,7 @@ export default function OrgChart({ positions: allPositions, unitNames, selectedI
 
   // First fit, then keep the chart fitted when the window changes size
   const fitted = useRef(false)
+  useEffect(() => { fitted.current = false }, [unit])   // refit the chart when the unit changes
   useLayoutEffect(() => { if (layout && !fitted.current) { fitted.current = true; fit(false) } }, [layout, fit])
   useEffect(() => { const f = () => fit(false); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f) }, [fit])
 
@@ -116,7 +121,7 @@ export default function OrgChart({ positions: allPositions, unitNames, selectedI
   return (
     <div className="chart-wrap">
       <div className="chart-bar">
-        <label className="inl">Unit <select value={unit} onChange={(e) => setUnit(e.target.value)}>{[ALL_UNITS, ...unitNames].map((u) => <option key={u}>{u}</option>)}</select></label>
+        <label className="inl">Unit <select value={unit} onChange={(e) => setUnit(e.target.value)}>{[ALL_UNITS, ...[...unitNames].sort(compareUnits)].map((u) => <option key={u}>{u}</option>)}</select></label>
         <button className="btn" onClick={() => { openToDepth(99) ; setTimeout(() => fit(true), 0) }}>Expand all</button>
         <button className="btn" onClick={() => { openToDepth(2); setTimeout(() => fit(true), 0) }}>Collapse to 2 levels</button>
         <button className="btn" onClick={() => fit(true)}>Fit to screen</button>

@@ -100,6 +100,11 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
 function RequestForm({ c, init, existing, onClose, onDone }: { c: Ctx; init: RequestDraft; existing?: PositionRequest; onClose: () => void; onDone: (m: string) => void }) {
   const [d, setD] = useState(init)
   const a = useAction()
+  // Funding is split between Preparedness and Fuels. Fuels is always the remainder, so the two cannot pass 100.
+  const [prep, setPrep] = useState<number | null>(() => { const m = /Preparedness\s+(\d{1,3})%/i.exec(init.fundingSource); return m ? Math.min(100, Number(m[1])) : null })
+  const [fundErr, setFundErr] = useState('')
+  const pct = (v: string) => (v === '' ? null : Math.max(0, Math.min(100, Math.round(Number(v)))))
+  const setPrepPct = (v: number | null) => { setPrep(v); setFundErr(''); setD((x) => ({ ...x, fundingSource: v === null ? '' : `Preparedness ${v}% / Fuels ${100 - v}%` })) }
   const set = <K extends keyof RequestDraft>(k: K, v: RequestDraft[K]) => setD((x) => ({ ...x, [k]: v }))
   const vacant = c.positions.filter((p) => p.status === 'Vacant').sort((x, y) => x.positionId.localeCompare(y.positionId))
   return (
@@ -116,12 +121,18 @@ function RequestForm({ c, init, existing, onClose, onDone }: { c: Ctx; init: Req
         <Field label="Full performance grade"><input type="number" min={1} max={15} value={d.grade} onChange={(e) => set('grade', Number(e.target.value))} /></Field>
         <Field label="Employment type"><select value={d.employmentType} onChange={(e) => set('employmentType', e.target.value as EmploymentType)}><option>Full time</option><option>Career seasonal</option><option>Seasonal</option></select></Field>
         <Field label="Hiring priority"><select value={d.priority} onChange={(e) => set('priority', e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
-        <Field label="Funding source"><input value={d.fundingSource} onChange={(e) => set('fundingSource', e.target.value)} /></Field>
+        <Field label="Funding source (Preparedness and Fuels, must total 100%)" wide>
+          <div className="row">
+            <label className="inl">Preparedness % <input type="number" min={0} max={100} step={1} value={prep ?? ''} onChange={(e) => setPrepPct(pct(e.target.value))} /></label>
+            <label className="inl">Fuels % <input type="number" min={0} max={100} step={1} value={prep === null ? '' : 100 - prep} onChange={(e) => { const f = pct(e.target.value); setPrepPct(f === null ? null : 100 - f) }} /></label>
+          </div>
+        </Field>
         <Field label="Justification memo" wide><textarea rows={4} value={d.justification} onChange={(e) => set('justification', e.target.value)} /></Field>
       </div>
+      {fundErr && <div className="err">{fundErr}</div>}
       {a.err && <div className="err">{a.err}</div>}
       <div className="row">
-        <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => submitRequest(c.provider, c.areaId, d, { name: c.user.name, email: c.user.email }, existing))) onDone(existing ? 'Request resubmitted.' : 'Request submitted to the PMC.') }}>{existing ? 'Resubmit' : 'Submit'}</button>
+        <button className="btn pri" disabled={a.busy} onClick={async () => { if (prep === null) { setFundErr('Enter the Preparedness and Fuels percentages. They must total 100%.'); return } if (await a.run(() => submitRequest(c.provider, c.areaId, d, { name: c.user.name, email: c.user.email }, existing))) onDone(existing ? 'Request resubmitted.' : 'Request submitted to the PMC.') }}>{existing ? 'Resubmit' : 'Submit'}</button>
         <button className="btn" onClick={onClose}>Cancel</button>
       </div>
     </Modal>

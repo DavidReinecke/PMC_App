@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { Detail, HiringAction, Position } from '@/data/types'
 import { invalidSupervisors, setSupervisor } from '@/data/services'
 import { Tag, useAction, type Ctx } from '@/ui/kit'
+import { compareUnits } from '@/data/sort'
 import { STAGE_TONE } from './Vacancies'
 
 interface Props extends Ctx { details: Detail[]; hiring: HiringAction[]; selectedId: string | null; onSelect: (id: string) => void }
@@ -56,9 +57,9 @@ export default function TableOfOrg(c: Props) {
       (unit === 'All units' || p.unitName === unit) &&
       (!q || `${p.positionId} ${p.title} ${p.incumbent} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
   }).sort((x, y) => x.positionId.localeCompare(y.positionId)), [positions, byId, detailers, q, status, unit])
-  const unitNames = ['All units', ...Array.from(new Set([...units.map((u) => u.name), ...positions.map((p) => p.unitName)])).sort()]
+  const unitNames = ['All units', ...Array.from(new Set([...units.map((u) => u.name), ...positions.map((p) => p.unitName)])).sort(compareUnits)]
 
-  const canEdit = access.canEditTO
+  const canEdit = access.canEditReports
   const allShownChecked = rows.length > 0 && rows.every((p) => checked.has(p.id))
   const toggle = (id: string) => setChecked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Position } from '@/data/types'
-import type { Access } from '@/data/access'
+import { descendantIds, type Access } from '@/data/access'
 
 interface Props {
   position: Position
@@ -9,11 +9,13 @@ interface Props {
   onSelect: (id: string) => void
   onClose: () => void
   onSetIncumbent: (p: Position, name: string | null, email: string) => Promise<void>
+  /** Data administrators only. Pass null to make the position a top position. */
+  onSetSupervisor?: (p: Position, supervisorId: string | null) => Promise<void>
 }
 
 const daysSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 86400000)) : 0)
 
-export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent }: Props) {
+export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor }: Props) {
   const vac = p.status === 'Vacant'
   const reports = all.filter((x) => x.supervisorId === p.id).sort((a, b) => a.positionId.localeCompare(b.positionId))
   const sibs = p.supervisorId ? all.filter((x) => x.supervisorId === p.supervisorId).sort((a, b) => a.positionId.localeCompare(b.positionId)) : [p]
@@ -26,6 +28,25 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [editingSup, setEditingSup] = useState(false)
+  const [supId, setSupId] = useState('')
+  const canEditSup = access.canEditReports && !!onSetSupervisor
+  // A position cannot report to itself or to anyone below it, which would make a loop.
+  const supChoices = (() => {
+    const blocked = descendantIds(new Set([p.id]), all)
+    const list = all.filter((x) => !blocked.has(x.id))
+    const groups = new Map<string, Position[]>()
+    list.forEach((x) => { const k = x.unitName || 'No unit'; groups.set(k, [...(groups.get(k) ?? []), x]) })
+    return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([unit, ps]) => [unit, ps.sort((a, b) => a.positionId.localeCompare(b.positionId))] as const)
+  })()
+  async function saveSup() {
+    if (!onSetSupervisor) return
+    setBusy(true); setErr('')
+    try { await onSetSupervisor(p, supId || null); setEditingSup(false) }
+    catch (e) { setErr(e instanceof Error ? e.message : 'The change could not be saved.') }
+    finally { setBusy(false) }
+  }
+  useEffect(() => { setEditingSup(false); setSupId(p.supervisorId ?? '') }, [p.id, p.supervisorId])
   useEffect(() => { setEditing(false); setErr(''); setName(p.incumbent); setEmail(p.incumbentEmail) }, [p.id, p.incumbent, p.incumbentEmail])
 
   async function save(vacate: boolean) {
@@ -61,7 +82,8 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
             {p.series && <div><dt>Series</dt><dd>{p.series}</dd></div>}
             <div><dt>Employment type</dt><dd>{p.employmentType}</dd></div>
             <div><dt>Funding</dt><dd>{p.fundingStatus}</dd></div>
-            <div><dt>Reports to</dt><dd>{boss ? boss.title : '—'}</dd></div>
+            <div><dt>Reports to</dt><dd>{boss ? `${boss.positionId} · ${boss.title}` : 'None (top position)'}
+              {canEditSup && !editingSup && <> <button className="btn" onClick={() => { setErr(''); setSupId(p.supervisorId ?? ''); setEditingSup(true) }}>Change</button></>}</dd></div>
           </dl>
         </div>
         <div className="sec">
@@ -78,6 +100,26 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
             </div>
           )}
         </div>
+        {editingSup && (
+          <div className="sec">
+            <h3>Change who this position reports to</h3>
+            <label className="field"><span>Reports to</span>
+              <select value={supId} onChange={(e) => setSupId(e.target.value)}>
+                <option value="">None (top position)</option>
+                {supChoices.map(([unit, ps]) => (
+                  <optgroup key={unit} label={unit}>
+                    {ps.map((x) => <option key={x.id} value={x.id}>{x.positionId} · {x.title}{x.status === 'Filled' && x.incumbent ? ` · ${x.incumbent}` : ' · Vacant'}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            {err && <div className="err">{err}</div>}
+            <div className="row">
+              <button className="btn pri" disabled={busy || supId === (p.supervisorId ?? '')} onClick={saveSup}>Save</button>
+              <button className="btn" disabled={busy} onClick={() => setEditingSup(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
         {editing && (
           <div className="sec">
             <h3>{vac ? 'Fill this position' : 'Change incumbent'}</h3>

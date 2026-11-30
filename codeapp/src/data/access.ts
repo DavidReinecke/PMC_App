@@ -4,7 +4,7 @@ import type { Position, RoleAssignment } from './types'
 export interface Access {
   isDAAll: boolean; isDA: boolean; isChief: boolean; isBudget: boolean; isPMC: boolean; isSup: boolean
   canSeeAll: boolean; canEditInc: boolean; canDetail: boolean; canEditHiring: boolean
-  canFund: boolean; canPMC: boolean; canRequest: boolean; canEditTO: boolean
+  canFund: boolean; canPMC: boolean; canRequest: boolean; canEditReports: boolean
 }
 
 const CHIEF_ROLES = ['Area fire chief', 'Deputy chief', 'Assistant Chief Operations', 'Assistant Chief Support Services']
@@ -28,7 +28,7 @@ export function computeAccess(roles: RoleAssignment[], myPositions: Position[], 
     canFund: isBudget || isDA,
     canPMC,
     canRequest: isSup || canPMC,
-    canEditTO: isDA || isChief,                    // who a position reports to
+    canEditReports: isDA,   // only data administrators change who reports to whom
   }
 }
 

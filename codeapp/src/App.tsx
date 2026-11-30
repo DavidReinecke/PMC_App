@@ -15,7 +15,7 @@ import Vacancies from './screens/Vacancies'
 import Approvals from './screens/Approvals'
 import Labor from './screens/Labor'
 import Roles from './screens/Roles'
-import { applyIncumbent } from './data/services'
+import { applyIncumbent, setSupervisor } from './data/services'
 import type { Ctx } from './ui/kit'
 
 type Tab = 'chart' | 'toe' | 'vac' | 'appr' | 'labor' | 'pmc' | 'inc' | 'roles'
@@ -122,6 +122,13 @@ export default function App() {
     setTimeout(() => setNotice(''), 5000)
   }
 
+  async function changeSupervisor(p: Position, supervisorId: string | null) {
+    await setSupervisor(provider, p, supervisorId, positions)
+    await load()
+    const boss = positions.find((x) => x.id === supervisorId)
+    notify(boss ? `${p.positionId} now reports to ${boss.positionId} ${boss.title}.` : `${p.positionId} is now a top position.`)
+  }
+
   const notify = useCallback((m: string) => { setNotice(m); setTimeout(() => setNotice(''), 5000) }, [])
   const ctx: Ctx = { provider, areaId, user, access, roles, positions, units, reload: load, notify }
   const showDrawer = (tab === 'chart' || tab === 'toe') && selected
@@ -181,7 +188,7 @@ export default function App() {
           {tab === 'roles' && <Roles {...ctx} />}
         </section>
         {showDrawer && selected && (
-          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} />
+          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetSupervisor={changeSupervisor} />
         )}
       </main>
     </div>

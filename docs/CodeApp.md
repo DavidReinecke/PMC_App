@@ -103,4 +103,4 @@ With more than one area listed, chiefs and data administrators get an area picke
 
 ## Reporting lines
 
-On Tables of Organization every position shows who it reports to. Data administrators and chiefs can change it: click Change on a row, or tick several rows and move them together. Loops are refused (a position cannot report to itself or to anyone below it). Choose "Top position" to clear the supervisor. The Org Chart follows these changes.
+On Tables of Organization every position shows who it reports to. Data administrators can change it: click Change on a row, or tick several rows and move them together. Loops are refused (a position cannot report to itself or to anyone below it). Choose "Top position" to clear the supervisor. The Org Chart follows these changes.
