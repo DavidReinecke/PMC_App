@@ -189,3 +189,5 @@ td.reports select { max-width: 300px; width: 100%; }
 .sp-list li.sp-empty { cursor: default; color: var(--mute); font-size: 12.5px; }
 .sp-top { font-style: italic; }
 .selbox { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.rolepick { display: inline-flex; gap: 6px; align-items: center; color: var(--mute); font-size: 13px; }
+.rolepick select { width: auto; }

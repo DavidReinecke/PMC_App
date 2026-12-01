@@ -35,6 +35,7 @@ const PREVIEWS: { label: string; person: Person; roles: RoleAssignment[] }[] = [
   { label: 'Data administrator, all areas', person: { name: 'Pat Sample', email: 'pat.sample@example.gov' }, roles: [{ role: 'Data administrator', areaId: null, allAreas: true }] },
   { label: 'Area fire chief', person: { name: 'Dana Whitfield', email: 'dana.whitfield@example.gov' }, roles: [{ role: 'Area fire chief', areaId: 'area-nr', allAreas: false }] },
   { label: 'PMC member', person: { name: 'Riley Quinn', email: 'riley.quinn@example.gov' }, roles: [{ role: 'PMC member', areaId: 'area-nr', allAreas: false }] },
+  { label: 'Chief + PMC member + Budget (several roles)', person: { name: 'Jordan Ellis', email: 'jordan.ellis@example.gov' }, roles: [{ role: 'Area fire chief', areaId: 'area-nr', allAreas: false }, { role: 'PMC member', areaId: 'area-nr', allAreas: false }, { role: 'Budget', areaId: 'area-nr', allAreas: false }] },
   { label: 'Supervisor (Unit Fire Chief)', person: { name: 'Colby Reyes', email: 'colby.reyes@example.gov' }, roles: [] },
   { label: 'Employee, no role', person: { name: 'Taylor Brooks', email: 'taylor.brooks@example.gov' }, roles: [] },
 ]
@@ -50,7 +51,8 @@ export default function App() {
   const [details, setDetails] = useState<Detail[]>([])
   const [hiring, setHiring] = useState<HiringAction[]>([])
   const [allForMe, setAllForMe] = useState<Position[]>([])
-  const [roles, setRoles] = useState<RoleAssignment[]>([])
+  const [allRoles, setRoles] = useState<RoleAssignment[]>([])
+  const [roleKey, setRoleKey] = useState('all')   // which of the user's roles they are acting as
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [dark, setDark] = useState(() => !window.matchMedia?.('(prefers-color-scheme: light)').matches)
@@ -112,6 +114,11 @@ export default function App() {
   useEffect(() => { load() }, [load])
 
   const mine = useMemo(() => allForMe.filter((p) => p.incumbentEmail === user.email), [allForMe, user.email])
+  // Acting as one chosen role, or as all of the user's roles together
+  const roleKeyOf = (r: RoleAssignment) => `${r.role}|${r.areaId ?? ''}|${r.allAreas ? 1 : 0}`
+  const roles = useMemo(() => (roleKey === 'all' ? allRoles : allRoles.filter((r) => roleKeyOf(r) === roleKey)), [allRoles, roleKey])
+  const roleLabel = (r: RoleAssignment) => `${r.role} (${r.allAreas ? 'all areas' : areas.find((a) => a.id === r.areaId)?.name ?? 'one area'})`
+  useEffect(() => { if (roleKey !== 'all' && !allRoles.some((r) => roleKeyOf(r) === roleKey)) setRoleKey('all') }, [allRoles, roleKey])
   const access = useMemo(() => computeAccess(roles, mine, allForMe), [roles, mine, allForMe])
   const selected = positions.find((p) => p.id === selectedId) ?? null
 
@@ -146,6 +153,14 @@ export default function App() {
           {access.canSeeAll && areas.length > 1
             ? <select value={areaId} onChange={(e) => { setAreaId(e.target.value); setSelectedId(null) }} aria-label="Geographic area">{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
             : <span className="mute">{areas.find((a) => a.id === areaId)?.name} · your area</span>}
+          {allRoles.length > 1 && (
+            <label className="rolepick">Acting as
+              <select value={roleKey} onChange={(e) => { setRoleKey(e.target.value); setSelectedId(null); setTab('chart') }} aria-label="Acting as role">
+                <option value="all">All my roles</option>
+                {allRoles.map((r) => <option key={roleKeyOf(r)} value={roleKeyOf(r)}>{roleLabel(r)}</option>)}
+              </select>
+            </label>
+          )}
           <span className="user">{user.name}</span>
           <button className="btn small" onClick={() => setDark(!dark)} aria-label="Toggle theme">{dark ? 'Light' : 'Dark'}</button>
         </div>
@@ -170,7 +185,7 @@ export default function App() {
       {provider.kind === 'sample' && !host && (
         <div className="banner">
           <span><b>Sample data</b> for development on a laptop. Changes are not saved after you reload.</span>
-          <label>Preview as <select value={preview} onChange={(e) => { setPreview(Number(e.target.value)); setSelectedId(null) }}>
+          <label>Preview as <select value={preview} onChange={(e) => { setPreview(Number(e.target.value)); setSelectedId(null); setRoleKey('all') }}>
             {PREVIEWS.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
           </select></label>
         </div>
@@ -185,7 +200,7 @@ export default function App() {
           {tab === 'labor' && <Labor {...ctx} />}
           {tab === 'pmc' && <PmcRequests {...ctx} />}
           {tab === 'inc' && <Incumbents {...ctx} />}
-          {tab === 'roles' && <Roles {...ctx} />}
+          {tab === 'roles' && access.isDA && <Roles {...ctx} />}
         </section>
         {showDrawer && selected && (
           <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetSupervisor={changeSupervisor} />

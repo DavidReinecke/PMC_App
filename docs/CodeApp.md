@@ -101,6 +101,10 @@ The app is limited to the Northern Rockies for now. The list lives in `codeapp/s
 
 With more than one area listed, chiefs and data administrators get an area picker in the header. Everyone else sees only their own area.
 
+## Acting as a role
+
+A user with more than one role assignment gets an "Acting as" dropdown in the header: "All my roles" (default, all permissions combined) or any single role. Choosing one role limits the screens and actions to what that role allows. Users with one role or none do not see it.
+
 ## Reporting lines
 
 On Tables of Organization every position shows who it reports to. Data administrators can change it: click Change on a row, or tick several rows and move them together. Loops are refused (a position cannot report to itself or to anyone below it). Choose "Top position" to clear the supervisor. The Org Chart follows these changes.
