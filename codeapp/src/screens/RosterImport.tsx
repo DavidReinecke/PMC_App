@@ -7,17 +7,17 @@ import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
 import { Tag, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 interface Draft {
-  mode: 'create' | 'fill'; fillPositionId: string; title: string; unitId: string
+  mode: 'create' | 'fill' | 'skip'; fillPositionId: string; title: string; unitId: string
   supervisorId: string | null | undefined      // undefined means not chosen yet. null means a top position.
   payPlan: PayPlan; grade: number; employmentType: EmploymentType
 }
 const PLANS: PayPlan[] = ['GS', 'GW', 'WG']
 const gradeNum = (g: string) => parseInt(g.split('-')[1] ?? '', 10) || 0
 const newDraft = (person: RosterPerson, unitId: string): Draft => ({
-  mode: 'create', fillPositionId: '', title: person.title, unitId, supervisorId: undefined,
+  mode: 'fill', fillPositionId: '', title: person.title, unitId, supervisorId: undefined,
   payPlan: (PLANS as string[]).includes(person.plan) ? (person.plan as PayPlan) : 'WG', grade: gradeNum(person.grade), employmentType: 'Full time',
 })
-const complete = (d: Draft) => !!d.title.trim() && d.supervisorId !== undefined && (d.mode === 'fill' ? !!d.fillPositionId : !!d.unitId && d.grade > 0)
+const complete = (d: Draft) => d.mode !== 'skip' && !!d.title.trim() && d.supervisorId !== undefined && (d.mode === 'fill' ? !!d.fillPositionId : !!d.unitId && d.grade > 0)
 
 export default function RosterImport(c: Ctx) {
   const { data: areas } = useLoad(() => c.provider.listAreas(), [], [] as { id: string; code: string; name: string }[])
@@ -73,6 +73,7 @@ export default function RosterImport(c: Ctx) {
   }, [plan, matchOn, typedIds, byRosterId])
   const claimed = useMemo(() => new Set(idsToSet.map((x) => normId(x.person.employeeId))), [idsToSet])
   const newList = (plan?.newPeople ?? []).filter((n) => !claimed.has(normId(n.person.employeeId)))
+  const skipped = newList.filter((n) => drafts[n.person.employeeId]?.mode === 'skip')
   const ready = newList.filter((n) => drafts[n.person.employeeId] && complete(drafts[n.person.employeeId]))
   const updates = (plan?.updates ?? []).filter((u) => updOn.has(u.position.id))
   const vacList = (plan?.missing ?? []).filter((p) => vacate.has(p.id))
@@ -84,13 +85,16 @@ export default function RosterImport(c: Ctx) {
   async function apply() {
     if (!plan) return
     if (!window.confirm(`Apply the roster import?\n\n${updates.length} updated, ${idsToSet.length} Employee Common Ids set, ${ready.length} people added to the TO, ${vacList.length} positions vacated.`)) return
-    const assign: NewAssignment[] = ready.map((n) => { const d = drafts[n.person.employeeId]; return { person: n.person, mode: d.mode, fillPositionId: d.fillPositionId, title: d.title, unitId: d.unitId, supervisorId: d.supervisorId ?? null, payPlan: d.payPlan, grade: d.grade, employmentType: d.employmentType } })
+    const assign: NewAssignment[] = ready.map((n) => { const d = drafts[n.person.employeeId]; return { person: n.person, mode: d.mode === 'fill' ? 'fill' as const : 'create' as const, fillPositionId: d.fillPositionId, title: d.title, unitId: d.unitId, supervisorId: d.supervisorId ?? null, payPlan: d.payPlan, grade: d.grade, employmentType: d.employmentType } })
     let res: ImportResult | null = null
     const ok = await a.run(async () => { res = await applyRosterImport(c.provider, c.areaId, { updates, ids: idsToSet, vacate: vacList, assign, rememberUnits: remember }, c.positions, c.units, { name: c.user.name, email: c.user.email }, c.roles) })
     if (ok && res) { setResult(res); setParsed(null); setFileName(''); await c.reload(); c.notify('Roster imported.') }
   }
 
-  const vacantPositions = c.positions.filter((p) => p.status === 'Vacant').sort((x, y) => x.positionId.localeCompare(y.positionId))
+  // Existing positions a roster person can take: vacant ones, and filled ones that only lack an Employee Common Id
+  const gettingId = new Set(idsToSet.map((x) => x.position.id))
+  const candidates = c.positions.filter((p) => (p.status === 'Vacant' || !p.employeeId) && !gettingId.has(p.id)).sort((x, y) => x.positionId.localeCompare(y.positionId))
+  const chosenBy = new Map(Object.entries(drafts).filter(([, d]) => d.mode === 'fill' && d.fillPositionId).map(([k, d]) => [d.fillPositionId, k]))
 
   return (
     <div className="page">
@@ -101,7 +105,7 @@ export default function RosterImport(c: Ctx) {
         {reading && <p className="mute">Reading {fileName}…</p>}
         {readErr && <div className="err">{readErr}</div>}
         {parsed && <p className="mute">{fileName}: {parsed.totalRows.toLocaleString()} rows, {parsed.people.length} for this area, {parsed.otherAreaRows.toLocaleString()} for other areas (ignored).{parsed.problems.length ? ` ${parsed.problems.length} problem${parsed.problems.length > 1 ? 's' : ''}: ${parsed.problems.slice(0, 3).join(' ')}` : ''}</p>}
-        {result && <div className="banner ok2"><span>Done: {result.updated} updated, {result.idsSet} Employee Common Ids set, {result.added} added, {result.filled} vacant positions filled, {result.vacated} vacated{result.unitsRemembered ? `, ${result.unitsRemembered} unit matches saved` : ''}.</span></div>}
+        {result && <div className="banner ok2"><span>Done: {result.updated} updated, {result.idsSet} Employee Common Ids set, {result.added} added, {result.filled} existing positions assigned, {result.vacated} vacated{result.unitsRemembered ? `, ${result.unitsRemembered} unit matches saved` : ''}.</span></div>}
       </section>
 
       {plan && (
@@ -124,7 +128,7 @@ export default function RosterImport(c: Ctx) {
 
           {plan.matches.length > 0 && (
             <section className="card">
-              <div className="ch"><h2>People on the TO without an Employee Common Id <span className="mute">({plan.matches.length})</span></h2><span className="mute small">Confirm the matches the app found, or type the id</span></div>
+              <div className="ch"><h2>People on the TO without an Employee Common Id <span className="mute">({plan.matches.length})</span></h2><span className="mute small">Nothing here changes until you tick it. Ticking replaces the email with the roster email.</span></div>
               <div className="tablewrap"><table>
                 <thead><tr><th /><th>Position</th><th>On the TO</th><th>Roster match</th></tr></thead>
                 <tbody>{plan.matches.map((m) => {
@@ -136,9 +140,9 @@ export default function RosterImport(c: Ctx) {
                       <td><span className="mono">{m.position.positionId}</span> {m.position.title}</td>
                       <td>{m.position.incumbent}<span className="eid">{m.position.incumbentEmail}</span></td>
                       <td>{m.person
-                        ? <><b>{m.person.name}</b> <span className="mono">ID {m.person.employeeId}</span> <Tag tone={m.how === 'email' ? 'ok' : 'warn'}>{m.how === 'email' ? 'matched by email' : 'matched by name only'}</Tag><span className="eid">{m.person.orgDesc} · {m.person.grade}</span></>
+                        ? <><b>{m.person.name}</b> <span className="mono">ID {m.person.employeeId}</span> <Tag tone={m.how === 'email' ? 'ok' : 'warn'}>{m.how === 'email' ? 'matched by email' : 'matched by name only'}</Tag><span className="eid">{m.person.orgDesc} · {m.person.grade}</span>{m.person.email && m.person.email !== m.position.incumbentEmail.toLowerCase() && <span className="eid none">Ticking this changes the email from {m.position.incumbentEmail || 'blank'} to {m.person.email}</span>}</>
                         : <><input className="idin" inputMode="numeric" placeholder="Type Employee Common Id" aria-label={`Employee Common Id for ${m.position.positionId}`} value={typed} onChange={(e) => setTypedIds({ ...typedIds, [m.position.id]: e.target.value })} />
-                            {typed && (found ? <span className="eid">Roster: {found.name} · {found.orgDesc}</span> : <span className="eid none">That id is not on the roster.</span>)}
+                            {typed && (found ? <span className="eid">Roster: {found.name} · {found.orgDesc}{found.email && found.email !== m.position.incumbentEmail.toLowerCase() ? ` · email will change to ${found.email}` : ''}</span> : <span className="eid none">That id is not on the roster.</span>)}
                             {!typed && <span className="eid none">No roster match found.</span>}</>}</td>
                     </tr>)
                 })}</tbody>
@@ -147,10 +151,10 @@ export default function RosterImport(c: Ctx) {
           )}
 
           <section className="card">
-            <div className="ch"><h2>On the roster but not on the TO <span className="mute">({newList.length})</span></h2><span className="mute small">{ready.length} ready · {newList.length - ready.length} left for the next import</span></div>
+            <div className="ch"><h2>On the roster but not on the TO <span className="mute">({newList.length})</span></h2><span className="mute small">{ready.length} ready · {skipped.length} ignored · {newList.length - ready.length - skipped.length} left for the next import</span></div>
             {!newList.length ? <p className="mute">Everyone on the roster is on the TO.</p> : (
               <>
-                <p className="mute small">For each person, either add a new position or fill a vacant one, then choose who it reports to. People you do not finish are left alone and show up again next time. {remember ? '' : ''}</p>
+                <p className="mute small">For each person, first look for an existing position: a vacant one, or one that is filled but has no Employee Common Id yet (the person replaces the name on it). Add a new position only if none fits. Choose “Don’t add” for someone who is on the roster by mistake. Anything you leave unfinished or ignore shows up again in the next import.</p>
                 <label className="inl"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember which unit each roster Org belongs to</label>
                 <div className="tablewrap"><table>
                   <thead><tr><th>Person</th><th>Roster</th><th>Assignment</th><th /></tr></thead>
@@ -163,17 +167,25 @@ export default function RosterImport(c: Ctx) {
                       <tr key={n.person.employeeId}>
                         <td>{n.person.name}<span className="eid">ID {n.person.employeeId}</span></td>
                         <td>{n.person.title}<span className="eid">{n.person.orgDesc} · {n.person.grade}</span></td>
-                        <td>{complete(d)
-                          ? <><Tag tone="ok">Ready</Tag> {d.mode === 'fill' ? `Fill ${c.positions.find((x) => x.id === d.fillPositionId)?.positionId}` : `New position in ${unit?.name}`}<span className="eid">Reports to {boss ? positionLabel(boss) : 'no one (top position)'}</span></>
+                        <td>{d.mode === 'skip' ? <><Tag tone="mute">Ignored</Tag> Not added this time</>
+                          : complete(d)
+                          ? <><Tag tone="ok">Ready</Tag> {d.mode === 'fill' ? (() => { const t = c.positions.find((x) => x.id === d.fillPositionId); return t ? `Take ${t.positionId}${t.status === 'Filled' ? ` (replaces ${t.incumbent})` : ''}` : '' })() : `New position in ${unit?.name}`}<span className="eid">Reports to {boss ? positionLabel(boss) : 'no one (top position)'}</span></>
                           : <Tag tone="warn">Needs assignment</Tag>}</td>
                         <td><button className="btn small" onClick={() => setOpen(isOpen ? '' : n.person.employeeId)}>{isOpen ? 'Close' : 'Assign…'}</button></td>
                       </tr>,
                       isOpen && (
                         <tr key={n.person.employeeId + 'e'}><td colSpan={4}>
                           <div className="formgrid">
-                            <label className="field"><span>Position</span><select value={d.mode} onChange={(e) => { const mode = e.target.value as Draft['mode']; setDraft(n.person.employeeId, { mode, fillPositionId: '', supervisorId: undefined }) }}><option value="create">Add a new position</option><option value="fill">Fill an existing vacant position</option></select></label>
-                            {d.mode === 'fill'
-                              ? <label className="field"><span>Vacant position</span><select value={d.fillPositionId} onChange={(e) => { const v = vacantPositions.find((x) => x.id === e.target.value); setDraft(n.person.employeeId, { fillPositionId: e.target.value, title: v?.title ?? d.title, supervisorId: v ? v.supervisorId : undefined }) }}><option value="">Choose…</option>{vacantPositions.map((v) => <option key={v.id} value={v.id}>{v.positionId} · {v.title} · {v.unitName}</option>)}</select></label>
+                            <label className="field"><span>Position</span><select value={d.mode} onChange={(e) => { const mode = e.target.value as Draft['mode']; setDraft(n.person.employeeId, { mode, fillPositionId: '', supervisorId: undefined }) }}><option value="fill">Use an existing position</option><option value="create">Add a new position</option><option value="skip">Don’t add (on the roster by mistake)</option></select></label>
+                            {d.mode === 'skip' ? <p className="mute small">This person will not be added. They will show up again on the next import unless they are removed from the roster.</p>
+                              : d.mode === 'fill'
+                              ? <label className="field wide"><span>Existing position</span><select value={d.fillPositionId} onChange={(e) => { const v = candidates.find((x) => x.id === e.target.value); setDraft(n.person.employeeId, { fillPositionId: e.target.value, title: v?.title ?? d.title, supervisorId: v ? v.supervisorId : undefined }) }}>
+                                  <option value="">Choose…</option>
+                                  {[...candidates].sort((x, y) => Number(y.unitId === n.suggestedUnitId) - Number(x.unitId === n.suggestedUnitId) || x.positionId.localeCompare(y.positionId)).map((v) => {
+                                    const other = chosenBy.get(v.id)
+                                    return <option key={v.id} value={v.id} disabled={!!other && other !== n.person.employeeId}>{v.positionId} · {v.title} · {v.unitName} · {v.status === 'Vacant' ? 'Vacant' : `${v.incumbent} (no id)`}{other && other !== n.person.employeeId ? ' · chosen for someone else' : ''}</option>
+                                  })}
+                                </select></label>
                               : <>
                                   <label className="field"><span>Title</span><input value={d.title} onChange={(e) => setDraft(n.person.employeeId, { title: e.target.value })} /></label>
                                   <label className="field"><span>Unit</span><select value={d.unitId} onChange={(e) => setDraft(n.person.employeeId, { unitId: e.target.value })}><option value="">Choose…</option>{c.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
@@ -182,10 +194,10 @@ export default function RosterImport(c: Ctx) {
                                   <label className="field"><span>Employment type</span><select value={d.employmentType} onChange={(e) => setDraft(n.person.employeeId, { employmentType: e.target.value as EmploymentType })}><option>Full time</option><option>Career seasonal</option><option>Seasonal</option></select></label>
                                 </>}
                           </div>
-                          <div className="whoblk"><b>Reports to</b>: {d.supervisorId === undefined ? <span className="noid">not chosen</span> : d.supervisorId === null ? 'no one (top position)' : (() => { const b = c.positions.find((x) => x.id === d.supervisorId); return b ? positionLabel(b) : '—' })()}
+                          {d.mode !== 'skip' && <div className="whoblk"><b>Reports to</b>: {d.supervisorId === undefined ? <span className="noid">not chosen</span> : d.supervisorId === null ? 'no one (top position)' : (() => { const b = c.positions.find((x) => x.id === d.supervisorId); return b ? positionLabel(b) : '—' })()}
                             <SupervisorPicker positions={c.positions} exclude={d.mode === 'fill' && d.fillPositionId ? invalidSupervisors(c.positions.find((x) => x.id === d.fillPositionId)!, c.positions) : new Set()} onPick={(id) => setDraft(n.person.employeeId, { supervisorId: id })} />
-                          </div>
-                          {newList.filter((o) => o.person.orgCode === n.person.orgCode && o.person.employeeId !== n.person.employeeId).length > 0 && (
+                          </div>}
+                          {d.mode === 'create' && newList.filter((o) => o.person.orgCode === n.person.orgCode && o.person.employeeId !== n.person.employeeId).length > 0 && (
                             <button className="btn small" onClick={() => setDrafts((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => { const o = newList.find((x) => x.person.employeeId === k); return [k, o && o.person.orgCode === n.person.orgCode && v.mode === 'create' && d.mode === 'create' ? { ...v, unitId: d.unitId, supervisorId: d.supervisorId } : v] })))}>
                               Use this unit and supervisor for everyone else in {n.person.orgDesc}</button>)}
                         </td></tr>),

@@ -6,6 +6,12 @@ if SUBSET: TABLES = [t for t in TABLES if t['name'] in SUBSET.split(',')]
 SOLNAME = os.environ.get('SOLNAME', 'WorkforcePlanner')
 SOLDISP = os.environ.get('SOLDISP', 'Workforce Planner')
 
+# ONLY=wfp_a,wfp_b writes just those columns (no primary or status columns), for a solution that adds columns to tables that already exist
+ONLY = os.environ.get('ONLY'); VERSION = os.environ.get('VERSION')
+if ONLY:
+    keep = set(ONLY.split(','))
+    TABLES = [dict(t, cols=[c for c in t['cols'] if c[0] in keep]) for t in TABLES if any(c[0] in keep for c in t['cols'])]
+
 OUT = os.environ.get('OUT', '../WorkforcePlanner_solution')
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT + '/Other'); os.makedirs(OUT + '/Entities')
@@ -65,8 +71,8 @@ for n, t in enumerate(TABLES):
     pid = name + 'id'
     pname, pdisp, plen = t['primary']
     attrs = ''
-    attrs += attr(pid, t['display'], 'primarykey', '          <DefaultValue></DefaultValue>\n'.replace('<DefaultValue></DefaultValue>', '<DefaultValue />') if False else '', t['desc'], 'systemrequired', 'ValidForAdvancedFind|ValidForGrid', physical=name + 'Id')
-    attrs += attr(pname, pdisp, 'nvarchar', '          <ImeMode>auto</ImeMode>\n          <Format>text</Format>\n          <MaxLength>%d</MaxLength>\n          <Length>%d</Length>\n' % (plen, plen * 2), '', 'required', 'PrimaryName|ValidForAdvancedFind|ValidForForm|ValidForGrid|RequiredForForm')
+    if not ONLY: attrs += attr(pid, t['display'], 'primarykey', '          <DefaultValue></DefaultValue>\n'.replace('<DefaultValue></DefaultValue>', '<DefaultValue />') if False else '', t['desc'], 'systemrequired', 'ValidForAdvancedFind|ValidForGrid', physical=name + 'Id')
+    if not ONLY: attrs += attr(pname, pdisp, 'nvarchar', '          <ImeMode>auto</ImeMode>\n          <Format>text</Format>\n          <MaxLength>%d</MaxLength>\n          <Length>%d</Length>\n' % (plen, plen * 2), '', 'required', 'PrimaryName|ValidForAdvancedFind|ValidForForm|ValidForGrid|RequiredForForm')
     for c in t['cols']:
         logical, disp, kind, arg, note = c
         if kind == 'text':
@@ -85,8 +91,8 @@ for n, t in enumerate(TABLES):
             attrs += attr(logical, disp, 'lookup', '          <LookupStyle>single</LookupStyle>\n          <LookupTypes />\n', note)
             rels.append((arg, name, logical, disp))
     # state/status
-    attrs += attr('statecode', 'Status', 'state', optionset(name + '_statecode', [(0, 'Active'), (1, 'Inactive')]).replace('picklist', 'state') + '          <DefaultValue>0</DefaultValue>\n', '', 'systemrequired', 'ValidForAdvancedFind|ValidForForm|ValidForGrid', False)
-    attrs += attr('statuscode', 'Status Reason', 'status', optionset(name + '_statuscode', [(1, 'Active'), (2, 'Inactive')]).replace('picklist', 'status') + '          <DefaultValue>1</DefaultValue>\n', '', 'none', 'ValidForAdvancedFind|ValidForForm|ValidForGrid', False)
+    if not ONLY: attrs += attr('statecode', 'Status', 'state', optionset(name + '_statecode', [(0, 'Active'), (1, 'Inactive')]).replace('picklist', 'state') + '          <DefaultValue>0</DefaultValue>\n', '', 'systemrequired', 'ValidForAdvancedFind|ValidForForm|ValidForGrid', False)
+    if not ONLY: attrs += attr('statuscode', 'Status Reason', 'status', optionset(name + '_statuscode', [(1, 'Active'), (2, 'Inactive')]).replace('picklist', 'status') + '          <DefaultValue>1</DefaultValue>\n', '', 'none', 'ValidForAdvancedFind|ValidForForm|ValidForGrid', False)
     attrs = attrs.replace('<IsCustomField>1</IsCustomField>', '<IsCustomField>1</IsCustomField>')
     x = '''<?xml version="1.0" encoding="utf-8"?>
 <Entity>
@@ -265,4 +271,6 @@ open(OUT + '/Other/Solution.xml', 'w').write('''<?xml version="1.0" encoding="ut
   </SolutionManifest>
 </ImportExportXml>
 ''' % (SOLNAME, SOLDISP, ''.join('      <RootComponent type="1" schemaName="%s" behavior="0" />\n' % r for r in roots)))
+if VERSION:
+    p = OUT + '/Other/Solution.xml'; x = open(p).read().replace('<Version>1.0.0.0</Version>', '<Version>%s</Version>' % VERSION); open(p, 'w').write(x)
 print('ok', len(rels), 'relationships')

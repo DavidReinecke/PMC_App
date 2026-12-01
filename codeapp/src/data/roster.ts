@@ -91,7 +91,8 @@ export function planImport(roster: RosterPerson[], positions: Position[], units:
     const changes: Change[] = []
     if (pos.incumbent && nameKey(pos.incumbent) !== nameKey(person.name)) changes.push({ field: 'Name', from: pos.incumbent, to: person.name })
     else if (!pos.incumbent) changes.push({ field: 'Name', from: '', to: person.name })
-    if (!pos.incumbentEmail && person.email) changes.push({ field: 'Email', from: '', to: person.email })
+    // The id matches, so the roster email replaces the one on the TO
+    if (person.email && pos.incumbentEmail.toLowerCase() !== person.email) changes.push({ field: 'Email', from: pos.incumbentEmail, to: person.email })
     if (person.grade && (pos.currentGrade ?? '') !== person.grade) changes.push({ field: 'Grade', from: pos.currentGrade || 'not recorded', to: person.grade })
     if (changes.length) plan.updates.push({ position: pos, person, changes }); else plan.unchanged++
   }
@@ -135,9 +136,10 @@ export interface ImportDecisions {
 }
 export interface ImportResult { updated: number; idsSet: number; vacated: number; added: number; filled: number; unitsRemembered: number }
 
-const patchFor = (person: RosterPerson, pos: Position): Partial<Position> => ({
+/** Used only once the data administrator has approved the match, so the roster email replaces the one on the TO. */
+const patchFor = (person: RosterPerson): Partial<Position> => ({
   employeeId: person.employeeId, incumbent: person.name, currentGrade: person.grade,
-  ...(!pos.incumbentEmail && person.email ? { incumbentEmail: person.email } : {}),
+  ...(person.email ? { incumbentEmail: person.email } : {}),
 })
 
 export async function applyRosterImport(p: DataProvider, areaId: string, d: ImportDecisions, positions: Position[], units: Unit[], actor: Actor, roles: { role: string }[]): Promise<ImportResult> {
@@ -154,11 +156,13 @@ export async function applyRosterImport(p: DataProvider, areaId: string, d: Impo
   }
   for (const x of d.ids) checkId(x.person.employeeId, x.position.positionId, x.position.id)
   const vacantIds = new Set<string>()
+  const idPositions = new Set(d.ids.map((x) => x.position.id))
   for (const a of d.assign) {
     need(a.title.trim(), `Enter a title for ${a.person.name}.`)
     if (a.mode === 'fill') {
       const v = positions.find((x) => x.id === a.fillPositionId)
-      need(v && v.status === 'Vacant', `Choose a vacant position for ${a.person.name}.`)
+      need(v && (v.status === 'Vacant' || !v.employeeId), `Choose a vacant position, or one that has no Employee Common Id, for ${a.person.name}.`)
+      need(!idPositions.has(v!.id), `${v!.positionId} already gets an Employee Common Id from a match in this import.`)
       need(!vacantIds.has(v!.id), `${v!.positionId} was chosen for two people.`)
       vacantIds.add(v!.id)
       need(!a.supervisorId || !invalidSupervisors(v!, positions).has(a.supervisorId), `${v!.positionId} cannot report to itself or to one of its own reports.`)
@@ -170,10 +174,10 @@ export async function applyRosterImport(p: DataProvider, areaId: string, d: Impo
   }
   // Updates, including people just matched by Employee Common Id
   const done = new Set<string>()
-  for (const u of d.updates) { await p.updatePosition(u.position.id, patchFor(u.person, u.position)); done.add(u.position.id); res.updated++ }
+  for (const u of d.updates) { await p.updatePosition(u.position.id, patchFor(u.person)); done.add(u.position.id); res.updated++ }
   for (const x of d.ids) {
     if (done.has(x.position.id)) { res.idsSet++; continue }
-    await p.updatePosition(x.position.id, patchFor(x.person, x.position)); res.idsSet++
+    await p.updatePosition(x.position.id, patchFor(x.person)); res.idsSet++
   }
   for (const pos of d.vacate) {
     await p.updatePosition(pos.id, { previousIncumbent: pos.incumbent, incumbent: '', incumbentEmail: '', employeeId: '', currentGrade: '', status: 'Vacant', vacantSince: today() })
