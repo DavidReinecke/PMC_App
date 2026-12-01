@@ -9,23 +9,21 @@ import { ENABLED_AREAS, isEnabledArea } from './config'
 import OrgChart from './components/OrgChart'
 import PositionDrawer from './components/PositionDrawer'
 import TableOfOrg from './screens/TableOfOrg'
-import PmcRequests from './screens/PmcRequests'
+import Pmc from './screens/Pmc'
 import Incumbents from './screens/Incumbents'
 import Vacancies from './screens/Vacancies'
-import Approvals from './screens/Approvals'
 import Labor from './screens/Labor'
 import Roles from './screens/Roles'
 import { applyIncumbent, setSupervisor } from './data/services'
 import type { Ctx } from './ui/kit'
 
-type Tab = 'chart' | 'toe' | 'vac' | 'appr' | 'labor' | 'pmc' | 'inc' | 'roles'
+type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roles'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'chart', label: 'Org Chart' },
   { id: 'toe', label: 'Tables of Organization' },
   { id: 'vac', label: 'Vacancies & Hiring' },
-  { id: 'appr', label: 'Selection Approvals' },
   { id: 'labor', label: 'Labor Estimate' },
-  { id: 'pmc', label: 'PMC Requests' },
+  { id: 'pmc', label: 'PMC' },
   { id: 'inc', label: 'Incumbents' },
   { id: 'roles', label: 'Role Assignments' },
 ]
@@ -37,7 +35,8 @@ const PREVIEWS: { label: string; person: Person; roles: RoleAssignment[] }[] = [
   { label: 'GS/GW 10- approver', person: { name: 'Priya Nandakumar', email: 'priya.nandakumar@example.gov' }, roles: [{ role: 'GS/GW 10- approver', areaId: 'area-nr', allAreas: false }] },
   { label: 'PMC member', person: { name: 'Riley Quinn', email: 'riley.quinn@example.gov' }, roles: [{ role: 'PMC member', areaId: 'area-nr', allAreas: false }] },
   { label: 'Approver + PMC member + Budget (several roles)', person: { name: 'Jordan Ellis', email: 'jordan.ellis@example.gov' }, roles: [{ role: 'GW11+ approver', areaId: 'area-nr', allAreas: false }, { role: 'PMC member', areaId: 'area-nr', allAreas: false }, { role: 'Budget', areaId: 'area-nr', allAreas: false }] },
-  { label: 'Supervisor (Unit Fire Chief)', person: { name: 'Colby Reyes', email: 'colby.reyes@example.gov' }, roles: [] },
+  { label: 'Requestor (any employee, no role)', person: { name: 'Colby Reyes', email: 'colby.reyes@example.gov' }, roles: [] },
+  { label: 'Requestor with a hiring action (Sam Delgado)', person: { name: 'Sam Delgado', email: 'sam.delgado@example.gov' }, roles: [] },
   { label: 'Employee, no role', person: { name: 'Taylor Brooks', email: 'taylor.brooks@example.gov' }, roles: [] },
 ]
 
@@ -51,7 +50,6 @@ export default function App() {
   const [positions, setPositions] = useState<Position[]>([])
   const [details, setDetails] = useState<Detail[]>([])
   const [hiring, setHiring] = useState<HiringAction[]>([])
-  const [allForMe, setAllForMe] = useState<Position[]>([])
   const [allRoles, setRoles] = useState<RoleAssignment[]>([])
   const [roleKey, setRoleKey] = useState('all')   // which of the user's roles they are acting as
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -109,18 +107,17 @@ export default function App() {
     if (!areaId) return
     try {
       const [p, u, d, h] = await Promise.all([provider.listPositions(areaId), provider.listUnits(areaId), provider.listDetails(areaId), provider.listHiringActions(areaId)])
-      setPositions(p); setUnits(u); setDetails(d); setHiring(h); setAllForMe(p); setLoadError('')
+      setPositions(p); setUnits(u); setDetails(d); setHiring(h); setLoadError('')
     } catch (e) { setLoadError(String((e as Error)?.message ?? e)) }
   }, [provider, areaId])
   useEffect(() => { load() }, [load])
 
-  const mine = useMemo(() => allForMe.filter((p) => p.incumbentEmail === user.email), [allForMe, user.email])
   // Acting as one chosen role, or as all of the user's roles together
   const roleKeyOf = (r: RoleAssignment) => `${r.role}|${r.areaId ?? ''}|${r.allAreas ? 1 : 0}`
   const roles = useMemo(() => (roleKey === 'all' ? allRoles : allRoles.filter((r) => roleKeyOf(r) === roleKey)), [allRoles, roleKey])
   const roleLabel = (r: RoleAssignment) => `${r.role} (${r.allAreas ? 'all areas' : areas.find((a) => a.id === r.areaId)?.name ?? 'one area'})`
   useEffect(() => { if (roleKey !== 'all' && !allRoles.some((r) => roleKeyOf(r) === roleKey)) setRoleKey('all') }, [allRoles, roleKey])
-  const access = useMemo(() => computeAccess(roles, mine, allForMe), [roles, mine, allForMe])
+  const access = useMemo(() => computeAccess(roles), [roles])
   const selected = positions.find((p) => p.id === selectedId) ?? null
 
   async function setIncumbent(p: Position, name: string | null, email: string) {
@@ -197,9 +194,8 @@ export default function App() {
           {tab === 'chart' && <OrgChart positions={positions} unitNames={[...new Set(positions.map((p) => p.unitName))].sort()} selectedId={selectedId} onSelect={setSelectedId} />}
           {tab === 'toe' && <TableOfOrg {...ctx} details={details} hiring={hiring} selectedId={selectedId} onSelect={setSelectedId} />}
           {tab === 'vac' && <Vacancies {...ctx} />}
-          {tab === 'appr' && <Approvals {...ctx} />}
           {tab === 'labor' && <Labor {...ctx} />}
-          {tab === 'pmc' && <PmcRequests {...ctx} />}
+          {tab === 'pmc' && <Pmc {...ctx} />}
           {tab === 'inc' && <Incumbents {...ctx} />}
           {tab === 'roles' && access.isDA && <Roles {...ctx} />}
         </section>

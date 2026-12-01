@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { PRIORITIES, type PayPlan, type EmploymentType, type Priority, type PositionRequest, type RequestType } from '@/data/types'
 import { approvesGrade, approverRoleFor } from '@/data/access'
-import { clearRequest, commentRequest, returnRequest, submitRequest, withdrawRequest, type RequestDraft } from '@/data/services'
+import { clearRequest, commentRequest, isRequestOwner, reassignRequest, returnRequest, setBackup, submitRequest, withdrawRequest, type RequestDraft } from '@/data/services'
+import PersonPicker, { type PersonOpt } from '@/components/PersonPicker'
 import { Field, Modal, PriorityTag, Stat, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 const STATUS_LABEL: Record<string, string> = { Cleared: 'Approved' }
@@ -17,7 +18,7 @@ export default function PmcRequests(c: Ctx) {
   const shown = useMemo(() => rows.filter((r) => status === 'All' || r.status === 'Submitted' || r.status === 'Returned').sort((a, b) => b.requestDate.localeCompare(a.requestDate)), [rows, status])
   const sub = rows.filter((r) => r.status === 'Submitted')
   const oldest = sub.reduce((m, r) => Math.max(m, daysSince(r.requestDate)), 0)
-  const mine = (r: PositionRequest) => r.requestedByEmail.toLowerCase() === c.user.email.toLowerCase()
+  const mine = (r: PositionRequest) => isRequestOwner(r, c.user.email)
   async function done(msg: string) { await reload(); await c.reload(); c.notify(msg); setSel(null); setForm(null) }
 
   return (
@@ -60,6 +61,14 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
   const a = useAction()
   const actor = { name: c.user.name, email: c.user.email }
   const open = r.status === 'Submitted'
+  const [who, setWho] = useState<null | 'reassign' | 'backup'>(null)
+  const w = useAction()
+  const canManage = r.status !== 'Withdrawn' && (c.access.isDA || r.requestedByEmail.toLowerCase() === c.user.email.toLowerCase())
+  const people = useMemo<PersonOpt[]>(() => {
+    const m = new Map<string, PersonOpt>()
+    for (const p of c.positions) if (p.status === 'Filled' && p.incumbent && p.incumbentEmail) m.set(p.incumbentEmail.toLowerCase(), { name: p.incumbent, email: p.incumbentEmail.toLowerCase(), note: `${p.positionId} ${p.title}` })
+    return [...m.values()].sort((x, y) => x.name.localeCompare(y.name))
+  }, [])
   const canDecide = approvesGrade(c.roles, r.grade)
   const need = approverRoleFor(r.grade)
   return (
@@ -75,6 +84,24 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
         <div><dt>Funding source</dt><dd>{r.fundingSource}</dd></div>
         <div><dt>Date</dt><dd>{fmtDate(r.requestDate)}</dd></div>
       </dl>
+      <div className="whoblk">
+        <h3 className="h3">Requestor and backup</h3>
+        <p>Requestor: <b>{r.requestedBy}</b> <span className="mute small">{r.requestedByEmail}</span><br />Backup: {r.backupEmail ? <><b>{r.backupName}</b> <span className="mute small">{r.backupEmail}</span></> : <span className="mute">none</span>}</p>
+        <p className="mute small">The requestor and the backup can edit the request, move its hiring action forward and make the requestor approval step.</p>
+        {canManage && !who && (
+          <div className="row">
+            <button className="btn small" onClick={() => setWho('reassign')}>Reassign request…</button>
+            <button className="btn small" onClick={() => setWho('backup')}>{r.backupEmail ? 'Change backup…' : 'Add backup…'}</button>
+            {r.backupEmail && <button className="btn small" disabled={w.busy} onClick={async () => { if (await w.run(() => setBackup(c.provider, r, null, actor, c.roles))) onDone(`Backup removed from ${r.requestId}.`) }}>Remove backup</button>}
+          </div>
+        )}
+        {who && <PersonPicker people={people} exclude={who === 'reassign' ? [r.requestedByEmail] : [r.requestedByEmail, r.backupEmail ?? '']} busy={w.busy} onCancel={() => setWho(null)}
+          onPick={async (person) => {
+            const ok = await w.run(() => (who === 'reassign' ? reassignRequest(c.provider, r, person, actor, c.roles) : setBackup(c.provider, r, person, actor, c.roles)))
+            if (ok) onDone(who === 'reassign' ? `${r.requestId} reassigned to ${person.name}.` : `${person.name} is now the backup on ${r.requestId}.`)
+          }} />}
+        {w.err && canManage && <div className="err">{w.err}</div>}
+      </div>
       <h3 className="h3">Justification</h3><p className="memo">{r.justification}</p>
       {r.pmcComment && <><h3 className="h3">Comments{r.decidedBy ? ` · decided by ${r.decidedBy}, ${fmtDate(r.decidedOn)}` : ''}</h3><p className="memo" style={{ whiteSpace: 'pre-wrap' }}>{r.pmcComment}</p></>}
       {(open || r.status === 'Returned') && c.access.canPMC && !canDecide && (

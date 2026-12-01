@@ -1,7 +1,7 @@
 import { approvesGrade, approverRoleFor } from '@/data/access'
 import { useMemo, useState } from 'react'
-import { PRIORITIES, type FundingStatus, type HiringAction, type Priority, type Stage } from '@/data/types'
-import { ADVANCE_STAGES, PRIORITY_RANK, effectivePriority, recordDetail, setApprovedPriority, setEntryOnDuty, setFunding, setStage, submitSelection, today } from '@/data/services'
+import { PRIORITIES, type FundingStatus, type HiringAction, type Priority, type PositionRequest, type Stage } from '@/data/types'
+import { ADVANCE_STAGES, PRIORITY_RANK, effectivePriority, canWorkAction, recordDetail, requestForAction, setApprovedPriority, setEntryOnDuty, setFunding, setStage, submitSelection, today } from '@/data/services'
 import { Field, Modal, PriorityTag, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 export const STAGE_TONE: Record<Stage, 'info' | 'warn' | 'ok' | 'mute'> = {
@@ -65,7 +65,9 @@ function ActionModal({ c, h, details, onClose, onChanged }: { c: Ctx; h: HiringA
   const [eod, setEod] = useState(h.entryOnDuty ?? today())
   const [detTo, setDetTo] = useState('')
   const [candEmail, setCandEmail] = useState('')
-  const editable = c.access.canEditHiring
+  const { data: reqs } = useLoad(() => c.provider.listRequests(c.areaId), [c.areaId], [] as PositionRequest[])
+  const editable = canWorkAction(h, reqs, c.user.email, c.roles)
+  const owner = requestForAction(h, reqs)
   const boss = c.positions.find((x) => x.id === p.supervisorId)
   const advance = ADVANCE_STAGES.includes(h.stage)
 
@@ -103,11 +105,12 @@ function ActionModal({ c, h, details, onClose, onChanged }: { c: Ctx; h: HiringA
         </div>
       )}
 
+      <p className="mute small">Requestor: {owner ? <>{owner.requestedBy}{owner.backupName ? `, backup ${owner.backupName}` : ''}</> : 'none on file'}.{!editable && ' Only the requestor, their backup or a data administrator can move this forward. Change it from the PMC tab.'}</p>
       {advance && editable && (
         <div className="blk"><h3 className="h3">Stage</h3>
           <div className="row">
             <select value={stage} onChange={(e) => setStageV(e.target.value as Stage)}>{ADVANCE_STAGES.map((s) => <option key={s}>{s}</option>)}</select>
-            <button className="btn" disabled={a.busy || stage === h.stage} onClick={async () => { if (await a.run(() => setStage(c.provider, h, stage, actor))) await onChanged(`${h.actionId} is now ${stage}.`) }}>Update stage</button>
+            <button className="btn" disabled={a.busy || stage === h.stage} onClick={async () => { if (await a.run(() => setStage(c.provider, h, stage, actor, c.roles))) await onChanged(`${h.actionId} is now ${stage}.`) }}>Update stage</button>
           </div>
         </div>
       )}
@@ -118,17 +121,17 @@ function ActionModal({ c, h, details, onClose, onChanged }: { c: Ctx; h: HiringA
             <Field label="Selected candidate"><input value={cand} onChange={(e) => setCand(e.target.value)} /></Field>
             <Field label="Grade and step (for example GS-12 Step 3)"><input value={grade} onChange={(e) => setGrade(e.target.value)} /></Field>
           </div>
-          <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => submitSelection(c.provider, h, p, c.positions, cand, grade, actor))) { await onChanged(`${h.actionId} routed for approval.`); onClose() } }}>Route for approval</button>
+          <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => submitSelection(c.provider, h, p, cand, grade, actor, c.roles))) { await onChanged(`${h.actionId} routed for approval.`); onClose() } }}>Route for approval</button>
         </div>
       )}
 
-      {h.stage === 'Selection approval' && <p className="mute top">Waiting on approvals. Track the steps on the Selection Approvals tab.</p>}
+      {h.stage === 'Selection approval' && <p className="mute top">Waiting on approvals. Track the steps on the PMC tab, under Selection approvals.</p>}
 
       {(h.stage === 'Selection approved' || h.stage === 'Offer') && editable && (
         <div className="blk"><h3 className="h3">Entry on duty</h3>
           <div className="formgrid"><Field label="Entry on duty date"><input type="date" value={eod} onChange={(e) => setEod(e.target.value)} /></Field><Field label="Candidate sign-in email"><input value={candEmail} onChange={(e) => setCandEmail(e.target.value)} /></Field></div>
           <div className="row">
-            <button className="btn pri" disabled={a.busy} onClick={async () => { let filled = false; if (await a.run(async () => { filled = (await setEntryOnDuty(c.provider, h, p, eod, candEmail, actor)).filled })) { await onChanged(filled ? `${p.positionId} is now filled by ${h.candidate}.` : `Entry on duty set for ${fmtDate(eod)}.`); if (filled) onClose() } }}>Set entry on duty</button></div>
+            <button className="btn pri" disabled={a.busy} onClick={async () => { let filled = false; if (await a.run(async () => { filled = (await setEntryOnDuty(c.provider, h, p, eod, candEmail, actor, c.roles)).filled })) { await onChanged(filled ? `${p.positionId} is now filled by ${h.candidate}.` : `Entry on duty set for ${fmtDate(eod)}.`); if (filled) onClose() } }}>Set entry on duty</button></div>
           <p className="mute small">A date today or earlier fills the position now. A later date is applied when it arrives.</p>
         </div>
       )}

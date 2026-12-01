@@ -131,7 +131,52 @@ export function returnRequest(p: DataProvider, r: PositionRequest, comment: stri
 // ---------- hiring ----------
 export const ADVANCE_STAGES: Stage[] = ['Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews']
 
-export async function setStage(p: DataProvider, h: HiringAction, stage: Stage, actor: Actor) {
+// Who owns a hiring action: the requestor (or backup) on the request that opened it. Data administrators can act on any.
+export const isRequestOwner = (r: PositionRequest, email: string) => {
+  const e = email.toLowerCase()
+  return r.requestedByEmail.toLowerCase() === e || (!!r.backupEmail && r.backupEmail.toLowerCase() === e)
+}
+export const requestForAction = (h: Pick<HiringAction, 'positionId'>, requests: PositionRequest[]) =>
+  requests.filter((r) => r.positionId === h.positionId && r.status === 'Cleared')
+    .sort((a, b) => (b.decidedOn ?? b.requestDate).localeCompare(a.decidedOn ?? a.requestDate))[0]
+const isDataAdmin = (roles: { role: RoleName }[]) => roles.some((r) => r.role === 'Data administrator')
+export const canWorkAction = (h: Pick<HiringAction, 'positionId'>, requests: PositionRequest[], email: string, roles: { role: RoleName }[]) => {
+  if (isDataAdmin(roles)) return true
+  const r = requestForAction(h, requests)
+  return !!r && isRequestOwner(r, email)
+}
+async function needOwner(p: DataProvider, h: HiringAction, actor: Actor, roles: { role: RoleName }[]) {
+  need(canWorkAction(h, await p.listRequests(h.areaId), actor.email, roles), 'Only the requestor on this request, their backup, or a data administrator can do this.')
+}
+export const groupLabel = (g: ApproverGroup) => (g === 'Supervisor' ? 'Requestor' : g)
+
+/** Hand a request (and the hiring action it opened) to someone else, for example when the requestor moves on. */
+export async function reassignRequest(p: DataProvider, r: PositionRequest, to: { name: string; email: string }, actor: Actor, roles: { role: RoleName }[]) {
+  need(r.status !== 'Withdrawn', 'A withdrawn request cannot be reassigned.')
+  need(isDataAdmin(roles) || r.requestedByEmail.toLowerCase() === actor.email.toLowerCase(), 'Only the requestor or a data administrator can reassign a request.')
+  need(to.name.trim(), 'Enter the person’s name.'); need(validEmail(to.email), 'Enter a valid sign-in email.')
+  const email = to.email.trim().toLowerCase()
+  need(email !== r.requestedByEmail.toLowerCase(), `${to.name.trim()} is already the requestor.`)
+  const clearBackup = !!r.backupEmail && r.backupEmail.toLowerCase() === email
+  const updated = await p.updateRequest(r.id, { requestedBy: to.name.trim(), requestedByEmail: email, ...(clearBackup ? { backupName: '', backupEmail: '' } : {}) })
+  await log(p, r.areaId, 'Stage change', `${r.requestId}: requestor changed from ${r.requestedBy} to ${to.name.trim()}`, actor.name)
+  return updated
+}
+/** Add, change or remove (null) the person who covers for the requestor. */
+export async function setBackup(p: DataProvider, r: PositionRequest, to: { name: string; email: string } | null, actor: Actor, roles: { role: RoleName }[]) {
+  need(r.status !== 'Withdrawn', 'A withdrawn request cannot have a backup.')
+  need(isDataAdmin(roles) || r.requestedByEmail.toLowerCase() === actor.email.toLowerCase(), 'Only the requestor or a data administrator can change the backup.')
+  if (!to) return p.updateRequest(r.id, { backupName: '', backupEmail: '' })
+  need(to.name.trim(), 'Enter the person’s name.'); need(validEmail(to.email), 'Enter a valid sign-in email.')
+  const email = to.email.trim().toLowerCase()
+  need(email !== r.requestedByEmail.toLowerCase(), 'The backup must be someone other than the requestor.')
+  const updated = await p.updateRequest(r.id, { backupName: to.name.trim(), backupEmail: email })
+  await log(p, r.areaId, 'Stage change', `${r.requestId}: backup set to ${to.name.trim()}`, actor.name)
+  return updated
+}
+
+export async function setStage(p: DataProvider, h: HiringAction, stage: Stage, actor: Actor, roles: { role: RoleName }[]) {
+  await needOwner(p, h, actor, roles)
   const updated = await p.updateHiringAction(h.id, { stage })
   await log(p, h.areaId, 'Stage change', `${h.actionId}: ${h.stage} to ${stage}`, actor.name)
   return updated
@@ -146,19 +191,20 @@ export function finalApprover(_plan: PayPlan, grade: number): ApproverGroup {
   return approverRoleFor(grade) as ApproverGroup
 }
 
-export async function submitSelection(p: DataProvider, h: HiringAction, pos: Position, all: Position[], candidate: string, gradeText: string, actor: Actor) {
+export async function submitSelection(p: DataProvider, h: HiringAction, pos: Position, candidate: string, gradeText: string, actor: Actor, roles: { role: RoleName }[]) {
+  await needOwner(p, h, actor, roles)
   need(h.stage === 'Interviews', 'Selections are submitted from the Interviews stage.')
   need(candidate.trim(), 'Enter the selected candidate.')
   need(/^(GS|GW|WG)-\d{1,2}(\s+Step\s+\d{1,2})?$/i.test(gradeText.trim()), 'Enter the grade like “GS-12 Step 3”.')
   const { plan, grade } = parseGrade(gradeText, pos)
-  const boss = all.find((x) => x.id === pos.supervisorId)
   const prior = (await p.listSteps(h.areaId)).filter((s) => s.actionId === h.id)
   const round = prior.reduce((m, s) => Math.max(m, s.round), 0) + 1
+  const requestorEmail = requestForAction(h, await p.listRequests(h.areaId))?.requestedByEmail ?? actor.email
   const groups: ApproverGroup[] = ['Supervisor', 'Budget', finalApprover(plan, grade)]
   await p.createSteps(groups.map((group, i) => ({
     name: `${h.actionId} · Step ${i + 1}`, actionId: h.id, areaId: h.areaId, sequence: (i + 1) as 1 | 2 | 3, group,
     decision: i === 0 ? 'Pending' : 'Waiting', decidedBy: '', decidedOn: null, comment: '', round,
-    supervisorEmail: boss?.incumbentEmail ?? '', positionText: pos.title,
+    supervisorEmail: requestorEmail, positionText: pos.title,
   })))
   const updated = await p.updateHiringAction(h.id, { stage: 'Selection approval', candidate: candidate.trim(), proposedGrade: gradeText.trim() })
   await log(p, h.areaId, 'Selection routed', `${h.actionId}: ${candidate.trim()} routed for approval (round ${round})`, actor.name)
@@ -168,18 +214,20 @@ export async function submitSelection(p: DataProvider, h: HiringAction, pos: Pos
 const FINAL_ROLES: Record<ApproverGroup, RoleName[]> = {
   Supervisor: [], Budget: ['Budget'], 'GW11+ approver': ['GW11+ approver'], 'GS/GW 10- approver': ['GS/GW 10- approver'],
 }
-export function canDecide(step: SelectionStep, email: string, roles: { role: RoleName }[], isDA: boolean): boolean {
+/** `owner` is true when the person is the requestor or backup on the request behind this hiring action. */
+export function canDecide(step: SelectionStep, roles: { role: RoleName }[], owner: boolean): boolean {
   if (step.decision !== 'Pending') return false
-  if (isDA) return true
-  if (step.group === 'Supervisor') return step.supervisorEmail.toLowerCase() === email.toLowerCase()
+  if (isDataAdmin(roles)) return true
+  if (step.group === 'Supervisor') return owner
   return roles.some((r) => FINAL_ROLES[step.group].includes(r.role))
 }
 
-export async function decideStep(p: DataProvider, s: SelectionStep, approve: boolean, comment: string, actor: Actor) {
+export async function decideStep(p: DataProvider, s: SelectionStep, approve: boolean, comment: string, actor: Actor, roles: { role: RoleName }[]) {
   need(s.decision === 'Pending', 'This step is not waiting on a decision.')
   if (!approve) need(comment.trim(), 'Enter a comment when returning a selection.')
   const h = (await p.listHiringActions(s.areaId)).find((x) => x.id === s.actionId)
   need(h, 'Hiring action not found.')
+  need(canDecide(s, roles, canWorkAction(h!, await p.listRequests(s.areaId), actor.email, roles)), 'You are not an approver for this step.')
   await p.updateStep(s.id, { decision: approve ? 'Approved' : 'Returned', decidedBy: actor.name, decidedOn: today(), comment: comment.trim() })
   if (approve) {
     if (s.sequence < 3) {
@@ -193,7 +241,8 @@ export async function decideStep(p: DataProvider, s: SelectionStep, approve: boo
   }
 }
 
-export async function setEntryOnDuty(p: DataProvider, h: HiringAction, pos: Position, date: string, email: string, actor: Actor): Promise<{ filled: boolean }> {
+export async function setEntryOnDuty(p: DataProvider, h: HiringAction, pos: Position, date: string, email: string, actor: Actor, roles: { role: RoleName }[]): Promise<{ filled: boolean }> {
+  await needOwner(p, h, actor, roles)
   need(h.stage === 'Selection approved' || h.stage === 'Offer', 'Selection must be approved first.')
   need(date, 'Choose an entry on duty date.')
   need(h.candidate, 'The action has no selected candidate.')

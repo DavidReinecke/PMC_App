@@ -2,8 +2,8 @@ import type { Position, RoleAssignment, RoleName } from './types'
 
 // Same rules as the canvas app's OnStart formulas.
 export interface Access {
-  isDAAll: boolean; isDA: boolean; isChief: boolean; isBudget: boolean; isPMC: boolean; isSup: boolean
-  canSeeAll: boolean; canEditInc: boolean; canDetail: boolean; canEditHiring: boolean
+  isDAAll: boolean; isDA: boolean; isChief: boolean; isBudget: boolean; isPMC: boolean
+  canSeeAll: boolean; canEditInc: boolean; canDetail: boolean
   canFund: boolean; canPMC: boolean; canRequest: boolean; canEditReports: boolean
 }
 
@@ -13,25 +13,22 @@ export const approverRoleFor = (grade: number): RoleName => (grade >= APPROVER_S
 /** True when one of the roles may approve a selection or vacancy announcement at this grade. Data administrators may approve any. */
 export const approvesGrade = (roles: { role: RoleName }[], grade: number) => roles.some((r) => r.role === 'Data administrator' || r.role === approverRoleFor(grade))
 
-export function computeAccess(roles: RoleAssignment[], myPositions: Position[], allPositions: Position[]): Access {
+export function computeAccess(roles: RoleAssignment[]): Access {
   const has = (f: (r: RoleAssignment) => boolean) => roles.some(f)
   const isDAAll = has((r) => r.role === 'Data administrator' && r.allAreas)
   const isDA = has((r) => r.role === 'Data administrator')
   const isChief = has((r) => r.role === 'GW11+ approver' || r.role === 'GS/GW 10- approver')   // holds either approver role
   const isBudget = has((r) => r.role === 'Budget')
   const isPMC = has((r) => r.role === 'PMC member')
-  const mine = new Set(myPositions.map((p) => p.id))
-  const isSup = allPositions.some((p) => p.supervisorId !== null && mine.has(p.supervisorId))
   const canPMC = isPMC || isDA || isChief
   return {
-    isDAAll, isDA, isChief, isBudget, isPMC, isSup,
+    isDAAll, isDA, isChief, isBudget, isPMC,
     canSeeAll: isChief || isDAAll,
     canEditInc: isDA || isChief,
-    canDetail: isSup || isDA || isChief,
-    canEditHiring: isSup || isDA,
+    canDetail: isDA || isChief,
     canFund: isBudget || isDA,
     canPMC,
-    canRequest: isSup || canPMC,
+    canRequest: true,   // everyone can submit a request. Only the requestor (or backup) moves it forward
     canEditReports: isDA,   // only data administrators change who reports to whom
   }
 }

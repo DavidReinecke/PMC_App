@@ -72,6 +72,7 @@ export interface PositionRequest {
   proposedTitle: string; payPlan: PayPlan; grade: number; employmentType: EmploymentType
   priority: Priority; justification: string; fundingSource: string; requestedBy: string; requestedByEmail: string; requestDate: string
   status: RequestStatus; decidedBy: string; decidedOn: string | null; pmcComment: string
+  backupName?: string; backupEmail?: string   // covers for the requestor. Needs two new text columns in Dataverse.
 }
 
 export type UpdateType = 'Fill' | 'Change incumbent' | 'Vacate'

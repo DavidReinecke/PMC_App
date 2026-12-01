@@ -109,6 +109,16 @@ With more than one area listed, chiefs and data administrators get an area picke
 - Data administrators can approve at any grade. Budget approves funding as before.
 - Existing Dataverse choice values are kept: Area fire chief and Deputy chief read as GW11+ approver, and Assistant Chief Operations and Support Services read as GS/GW 10- approver. No data migration is needed.
 
+## Requestors, backups and selection approvals
+
+- Everyone who signs in can submit a PMC request. There is no supervisor role.
+- The person who submitted a request (the requestor), or the backup they name, is the only one who can move its hiring action forward (stages, routing a selection, entry on duty) and make the first approval step, shown as "Requestor". Data administrators can do all of it for any request.
+- On a request, the requestor or a data administrator can **Reassign request** to someone else or **Add / Change / Remove backup**. This is for when a requestor moves to another position.
+- A hiring action's owner is the latest approved request for the same position. A hiring action with no matching request can only be worked by a data administrator.
+- Selection approvals are now under the **PMC** tab (Requests | Selection approvals). There is no separate tab.
+- Only data administrators and the two approver roles can record details or submit incumbent updates.
+- **New Dataverse columns** on the Position Requests table, both single line of text: `Backup name` (`wfp_backupname`) and `Backup email` (`wfp_backupemail`). Everything else works before they exist; only adding a backup needs them.
+
 ## Acting as a role
 
 A user with more than one role assignment gets an "Acting as" dropdown in the header: "All my roles" (default, all permissions combined) or any single role. Choosing one role limits the screens and actions to what that role allows. Users with one role or none do not see it.

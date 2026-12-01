@@ -212,6 +212,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     justification: str(r.wfp_justification), fundingSource: str(r.wfp_fundingsource), requestedBy: str(r.wfp_requestedby),
     requestedByEmail: str(r.wfp_requestedbyemail).toLowerCase(), requestDate: date(r.wfp_requestdate) ?? '',
     status: REQSTATUS.toLabel(r.wfp_requeststatus) ?? 'Submitted', decidedBy: str(r.wfp_decidedby), decidedOn: date(r.wfp_decidedon), pmcComment: str(r.wfp_pmccomment),
+    backupName: str(r.wfp_backupname), backupEmail: str(r.wfp_backupemail).toLowerCase(),
   })
   function reqRow(x: Partial<PositionRequest>): Row {
     const o: Row = {}
@@ -234,6 +235,9 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     if (has(x, 'decidedBy')) o.wfp_decidedby = x.decidedBy
     if (has(x, 'decidedOn')) o.wfp_decidedon = x.decidedOn ?? null
     if (has(x, 'pmcComment')) o.wfp_pmccomment = x.pmcComment
+    // Only sent when a backup is being set or removed, so everything else keeps working until the two columns exist
+    if (has(x, 'backupName')) o.wfp_backupname = x.backupName
+    if (has(x, 'backupEmail')) o.wfp_backupemail = x.backupEmail
     return o
   }
 

@@ -1,24 +1,28 @@
 import { useState } from 'react'
 import type { HiringAction, SelectionStep } from '@/data/types'
-import { canDecide, decideStep } from '@/data/services'
+import type { PositionRequest } from '@/data/types'
+import { canDecide, canWorkAction, decideStep, groupLabel } from '@/data/services'
 import { Tag, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 const TONE = { Waiting: 'mute', Pending: 'warn', Approved: 'ok', Returned: 'bad' } as const
 
 export default function Approvals(c: Ctx) {
   const { data, reload } = useLoad(async () => {
-    const [h, s] = await Promise.all([c.provider.listHiringActions(c.areaId), c.provider.listSteps(c.areaId)])
-    return { h, s }
-  }, [c.areaId], { h: [] as HiringAction[], s: [] as SelectionStep[] })
+    const [h, s, r] = await Promise.all([c.provider.listHiringActions(c.areaId), c.provider.listSteps(c.areaId), c.provider.listRequests(c.areaId)])
+    return { h, s, r }
+  }, [c.areaId], { h: [] as HiringAction[], s: [] as SelectionStep[], r: [] as PositionRequest[] })
   const [mineOnly, setMineOnly] = useState(false)
   const actions = data.h.filter((h) => data.s.some((s) => s.actionId === h.id))
-  const decidable = (s: SelectionStep) => canDecide(s, c.user.email, c.roles, c.access.isDA)
+  const decidable = (s: SelectionStep) => {
+    const h = data.h.find((x) => x.id === s.actionId)
+    return canDecide(s, c.roles, !!h && canWorkAction(h, data.r, c.user.email, c.roles))
+  }
   const shown = actions.filter((h) => !mineOnly || data.s.some((s) => s.actionId === h.id && decidable(s)))
   const waiting = data.s.filter(decidable).length
   async function changed(msg: string) { await reload(); await c.reload(); c.notify(msg) }
 
   return (
-    <div className="page">
+    <div>
       <div className="filters">
         <div className="seg">{[false, true].map((v) => <button key={String(v)} className={mineOnly === v ? 'on' : ''} onClick={() => setMineOnly(v)}>{v ? `Waiting on me (${waiting})` : 'All selections'}</button>)}</div>
         <span className="mute">{shown.length} selections</span>
@@ -48,7 +52,7 @@ function Card({ c, h, steps, decidable, onChanged }: { c: Ctx; h: HiringAction; 
         {cur.map((s) => (
           <li key={s.id} className={'step ' + s.decision.toLowerCase()}>
             <div className="sn">{s.sequence}</div>
-            <div className="sb"><b>{s.group}</b><div className="mute small">{s.decision === 'Waiting' ? 'Not yet routed' : s.decision === 'Pending' ? 'Waiting on decision' : `${s.decision} by ${s.decidedBy}, ${fmtDate(s.decidedOn)}`}</div>
+            <div className="sb"><b>{groupLabel(s.group)}</b><div className="mute small">{s.decision === 'Waiting' ? 'Not yet routed' : s.decision === 'Pending' ? 'Waiting on decision' : `${s.decision} by ${s.decidedBy}, ${fmtDate(s.decidedOn)}`}</div>
               {s.comment && <div className="small memo">“{s.comment}”</div>}</div>
             <Tag tone={TONE[s.decision]}>{s.decision}</Tag>
           </li>
@@ -56,17 +60,17 @@ function Card({ c, h, steps, decidable, onChanged }: { c: Ctx; h: HiringAction; 
       </ol>
       {mine && (
         <div className="blk">
-          <label className="field wide"><span>Comment for step {mine.sequence} ({mine.group}). Required to return.</span><textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+          <label className="field wide"><span>Comment for step {mine.sequence} ({groupLabel(mine.group)}). Required to return.</span><textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
           {a.err && <div className="err">{a.err}</div>}
           <div className="row">
-            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => decideStep(c.provider, mine, true, comment, actor))) { setComment(''); await onChanged(`Step ${mine.sequence} approved.`) } }}>Approve</button>
-            <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => decideStep(c.provider, mine, false, comment, actor))) { setComment(''); await onChanged('Selection returned.') } }}>Return</button>
+            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => decideStep(c.provider, mine, true, comment, actor, c.roles))) { setComment(''); await onChanged(`Step ${mine.sequence} approved.`) } }}>Approve</button>
+            <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => decideStep(c.provider, mine, false, comment, actor, c.roles))) { setComment(''); await onChanged('Selection returned.') } }}>Return</button>
           </div>
         </div>
       )}
       {older.length > 0 && (
         <details className="hist"><summary>Earlier rounds ({older.length} steps)</summary>
-          {older.map((s) => <div key={s.id} className="small mute">Round {s.round} · step {s.sequence} {s.group}: {s.decision}{s.decidedBy ? ` by ${s.decidedBy}` : ''}{s.comment ? ` — “${s.comment}”` : ''}</div>)}
+          {older.map((s) => <div key={s.id} className="small mute">Round {s.round} · step {s.sequence} {groupLabel(s.group)}: {s.decision}{s.decidedBy ? ` by ${s.decidedBy}` : ''}{s.comment ? ` — “${s.comment}”` : ''}</div>)}
         </details>
       )}
     </section>
