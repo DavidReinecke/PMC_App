@@ -13,3 +13,6 @@ export const isEnabledArea = (a: { name: string; code: string }) =>
     const x = m.trim().toLowerCase()
     return a.code.trim().toLowerCase() === x || a.name.trim().toLowerCase().includes(x)
   })
+
+/** Org codes in the weekly roster start with WF plus the area code, for example WFNR for Northern Rockies. */
+export const rosterPrefix = (areaCode: string) => `WF${areaCode.trim().toUpperCase()}`

@@ -50,9 +50,11 @@ interface Svc {
   delete(id: string): Promise<{ success: boolean; error?: unknown }>
 }
 
+const NEW_COLUMN = /wfp_(employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail)/i
 function fail(what: string, error: unknown): never {
   const msg = error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error ?? 'unknown error')
-  throw new Error(`${what}: ${msg}`)
+  const hint = NEW_COLUMN.test(msg) ? ' A new Dataverse column is missing. Add it as described in docs/CodeApp.md, then try again.' : ''
+  throw new Error(`${what}: ${msg}${hint}`)
 }
 const str = (v: unknown) => (v == null ? '' : String(v))
 const date = (v: unknown) => (v ? String(v).slice(0, 10) : null)
@@ -109,7 +111,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
 
   // ---- units, with a small cache so positions can show a unit name
   const unitCache = new Map<string, Unit[]>()
-  const mapUnit = (r: Row): Unit => ({ id: r.wfp_unitid, name: str(r.wfp_name), areaId: area(r) })
+  const mapUnit = (r: Row): Unit => ({ id: r.wfp_unitid, name: str(r.wfp_name), areaId: area(r), rosterOrgCodes: str(r.wfp_rosterorgcodes).split(/[\s,;]+/).filter(Boolean) })
   async function units(areaId: string) {
     if (!unitCache.has(areaId)) unitCache.set(areaId, (await all(S.unit, inArea(areaId), ['wfp_name asc'])).map(mapUnit))
     return unitCache.get(areaId)!
@@ -132,6 +134,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
       fundingStatus: FUNDING.toLabel(r.wfp_fundingstatus) ?? 'Approved',
       vacantSince: date(r.wfp_vacantsince),
       prepPercent: r.wfp_preppercent ?? null, premiumOverride: r.wfp_premiumoverride ?? null,
+      employeeId: str(r.wfp_employeecommonid).trim(), currentGrade: str(r.wfp_currentgrade).trim(),
     }
   }
   function posRow(p: Partial<Position>): Row {
@@ -152,6 +155,8 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     if (has(p, 'vacantSince')) o.wfp_vacantsince = p.vacantSince ?? null
     if (has(p, 'prepPercent')) o.wfp_preppercent = p.prepPercent ?? null
     if (has(p, 'premiumOverride')) o.wfp_premiumoverride = p.premiumOverride ?? null
+    if (has(p, 'employeeId')) o.wfp_employeecommonid = p.employeeId
+    if (has(p, 'currentGrade')) o.wfp_currentgrade = p.currentGrade
     return o
   }
 
@@ -301,6 +306,13 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
 
     async listAreas() { return (await all(S.area, undefined, ['wfp_name asc'])).map((r): Area => ({ id: r.wfp_geographicareaid, name: str(r.wfp_name), code: str(r.wfp_code) })) },
     listUnits: units,
+    async updateUnit(id, patch) {
+      const row: Row = {}
+      if (has(patch, 'rosterOrgCodes')) row.wfp_rosterorgcodes = (patch.rosterOrgCodes ?? []).join(' ')
+      const back = await change(S.unit, id, row)
+      unitCache.clear()
+      return mapUnit(back)
+    },
 
     async listPositions(areaId) { const us = await units(areaId); return (await all(S.pos, inArea(areaId), ['wfp_name asc'])).map((r) => mapPos(r, us)) },
     async createPosition(p) { const us = await units(p.areaId); return mapPos(await make(S.pos, 'wfp_positionid', posRow(p)), us) },

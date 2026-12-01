@@ -19,10 +19,28 @@ async function log(p: DataProvider, areaId: string, type: EventType, summary: st
 }
 
 // ---------- positions and incumbents ----------
-export async function applyIncumbent(p: DataProvider, pos: Position, who: { name: string; email: string } | null, actor: Actor): Promise<Position> {
+/** Employee Common Ids are compared without spaces or leading zeros. */
+export const normId = (s: string) => s.replace(/\s+/g, '').replace(/^0+(?=\d)/, '')
+export const validEmployeeId = (s: string) => /^\d{1,12}$/.test(s.trim())
+
+/**
+ * Fill, change or vacate a position. Everyone on the Table of Organization needs an Employee Common Id so the weekly roster can
+ * find them. `allowMissingId` is only for a new hire entering on duty, whose id arrives with the next roster import.
+ */
+export async function applyIncumbent(p: DataProvider, pos: Position, who: { name: string; email: string; employeeId?: string } | null, actor: Actor, opts: { allowMissingId?: boolean } = {}): Promise<Position> {
+  let employeeId = ''
+  if (who) {
+    employeeId = (who.employeeId ?? '').trim()
+    if (employeeId || !opts.allowMissingId) {
+      need(validEmployeeId(employeeId), 'Enter the person’s Employee Common Id (numbers only).')
+      const others = await p.listPositions(pos.areaId)
+      const dup = others.find((x) => x.id !== pos.id && x.employeeId && normId(x.employeeId) === normId(employeeId))
+      need(!dup, `Employee Common Id ${employeeId} is already on ${dup?.positionId} (${dup?.incumbent}).`)
+    }
+  }
   const patch: Partial<Position> = who
-    ? { incumbent: who.name, incumbentEmail: who.email.toLowerCase(), status: 'Filled', previousIncumbent: '', vacantSince: null }
-    : { previousIncumbent: pos.incumbent, incumbent: '', incumbentEmail: '', status: 'Vacant', vacantSince: today() }
+    ? { incumbent: who.name, incumbentEmail: who.email.toLowerCase(), status: 'Filled', previousIncumbent: '', vacantSince: null, employeeId, currentGrade: '' }
+    : { previousIncumbent: pos.incumbent, incumbent: '', incumbentEmail: '', status: 'Vacant', vacantSince: today(), employeeId: '', currentGrade: '' }
   const updated = await p.updatePosition(pos.id, patch)
   await log(p, pos.areaId, 'Incumbent change', who ? `${pos.positionId} filled by ${who.name}` : `${pos.positionId} vacated (${pos.incumbent})`, actor.name)
   return updated
@@ -43,10 +61,10 @@ export async function submitIncumbentUpdate(p: DataProvider, pos: Position, d: {
   })
 }
 
-export async function decideIncumbentUpdate(p: DataProvider, u: IncumbentUpdate, pos: Position, apply: boolean, comment: string, actor: Actor) {
+export async function decideIncumbentUpdate(p: DataProvider, u: IncumbentUpdate, pos: Position, apply: boolean, comment: string, actor: Actor, employeeId = '') {
   need(u.status === 'Pending', 'This update was already decided.')
   if (!apply) need(comment.trim(), 'Enter a comment when rejecting.')
-  if (apply) await applyIncumbent(p, pos, u.type === 'Vacate' ? null : { name: u.newIncumbent, email: u.newIncumbentEmail }, actor)
+  if (apply) await applyIncumbent(p, pos, u.type === 'Vacate' ? null : { name: u.newIncumbent, email: u.newIncumbentEmail, employeeId }, actor)
   return p.updateIncumbentUpdate(u.id, { status: apply ? 'Applied' : 'Rejected', decidedBy: actor.name, decidedOn: today(), comment: comment.trim() })
 }
 
@@ -250,7 +268,7 @@ export async function setEntryOnDuty(p: DataProvider, h: HiringAction, pos: Posi
   await p.updateHiringAction(h.id, { stage: 'Offer', entryOnDuty: date })
   await log(p, h.areaId, 'Stage change', `${h.actionId}: entry on duty ${date}`, actor.name)
   if (date <= today()) {
-    await applyIncumbent(p, pos, { name: h.candidate, email }, actor)
+    await applyIncumbent(p, pos, { name: h.candidate, email }, actor, { allowMissingId: true })
     return { filled: true }
   }
   return { filled: false }

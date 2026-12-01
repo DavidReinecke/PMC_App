@@ -5,7 +5,7 @@ export type PositionStatus = 'Filled' | 'Vacant'
 export type FundingStatus = 'Approved' | 'Pending' | 'Not approved'
 
 export interface Area { id: string; name: string; code: string }
-export interface Unit { id: string; name: string; areaId: string }
+export interface Unit { id: string; name: string; areaId: string; rosterOrgCodes?: string[] }   // Org codes from the weekly roster that belong to this unit. Needs a new Units column.
 
 export interface Position {
   id: string                 // Dataverse row id
@@ -27,6 +27,8 @@ export interface Position {
   vacantSince: string | null    // ISO date. Needs a new column on Positions.
   prepPercent?: number | null      // 0-100 share funded by Preparedness. null uses the area default. Needs a new column.
   premiumOverride?: number | null  // per-position premium %. null uses the area premium. Needs a new column.
+  employeeId?: string              // Employee Common Id of the incumbent, from the weekly roster. Needs a new column.
+  currentGrade?: string            // the incumbent's own pay plan and grade from the roster, for example GS-12. Needs a new column.
 }
 
 export type RoleName =

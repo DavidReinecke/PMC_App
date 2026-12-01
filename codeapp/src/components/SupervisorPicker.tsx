@@ -22,7 +22,7 @@ export default function SupervisorPicker({ positions, exclude, onPick, onCancel,
   const [hi, setHi] = useState(0)
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const [rect, setRect] = useState<{ top: number; left: number; width: number } | null>(null)
+  const [rect, setRect] = useState<{ top: number; left: number; width: number; maxH: number } | null>(null)
 
   const { rows, total } = useMemo(() => {
     const tokens = q.toLowerCase().split(/\s+/).filter(Boolean)
@@ -43,7 +43,13 @@ export default function SupervisorPicker({ positions, exclude, onPick, onCancel,
   useEffect(() => { setHi(0) }, [q])
 
   // The list floats above the table so a scrolling table cannot clip it
-  const place = () => { const r = input.current?.getBoundingClientRect(); if (r) setRect({ top: r.bottom + 2, left: r.left, width: Math.max(r.width, 340) }) }
+  const place = () => {
+    const r = input.current?.getBoundingClientRect(); if (!r) return
+    const below = window.innerHeight - r.bottom - 8, above = r.top - 8
+    // Open upwards when there is little room below the box
+    if (below < 200 && above > below) { const h = Math.min(300, above); setRect({ top: r.top - h - 2, left: r.left, width: Math.max(r.width, 340), maxH: h }) }
+    else setRect({ top: r.bottom + 2, left: r.left, width: Math.max(r.width, 340), maxH: Math.max(120, Math.min(300, below)) })
+  }
   useLayoutEffect(() => {
     if (!open) return
     place()
@@ -69,7 +75,7 @@ export default function SupervisorPicker({ positions, exclude, onPick, onCancel,
       <input ref={input} type="text" role="combobox" aria-expanded={open} aria-autocomplete="list" aria-label="Search for a supervisor"
         placeholder={placeholder} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKey} />
       {open && rect && (
-        <ul className="sp-list" role="listbox" style={{ top: rect.top, left: rect.left, width: rect.width }}>
+        <ul className="sp-list" role="listbox" style={{ top: rect.top, left: rect.left, width: rect.width, maxHeight: rect.maxH }}>
           {showTop && <li role="option" aria-selected={hi === 0} className={'sp-top' + (hi === 0 ? ' on' : '')} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(0)} onClick={() => pick(0)}>— Top position (reports to no one) —</li>}
           {rows.map((p, i) => {
             const idx = i + (showTop ? 1 : 0)

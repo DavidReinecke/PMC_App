@@ -119,6 +119,18 @@ With more than one area listed, chiefs and data administrators get an area picke
 - Only data administrators and the two approver roles can record details or submit incumbent updates.
 - **New Dataverse columns** on the Position Requests table, both single line of text: `Backup name` (`wfp_backupname`) and `Backup email` (`wfp_backupemail`). Everything else works before they exist; only adding a backup needs them.
 
+## Roster import and Employee Common Ids
+
+- Every person on the Table of Organization has an **Employee Common Id**. It is entered when a data administrator or approver fills a position (drawer, or approving an incumbent update) and it is required there. A new hire entering on duty through the hiring flow can be filled without one; the next roster import finds them by work email and proposes the id.
+- The **Roster Import** tab (data administrators only) takes the weekly roster workbook (.xlsx). It is read in the browser. Only rows whose Org starts with `WF` plus the area code (for example `WFNR`) are used. Pay, retirement and other personal columns are never read or saved.
+- The import shows four groups and applies only what is ticked or completed:
+  1. **Updates** to people already matched by Employee Common Id: name changes, their current pay plan and grade (stored as the person's *current grade*, separate from the position's full performance grade, so costs and approver routing do not change), and the work email only when the position has none.
+  2. **People on the TO without an id**: matches by work email (pre-ticked) or by name only (not ticked), or type the id yourself.
+  3. **On the roster but not on the TO**: add a new position (title, unit, pay plan and grade, employment type) or fill a vacant one, and choose who it reports to. Unfinished people are left for the next import. The unit for each roster Org is suggested from a saved Org code, then from the Org description, and the match is saved on the unit when "Remember" is ticked.
+  4. **On the TO but not on the roster**: tick the ones who left to make their positions vacant. Nothing is vacated automatically.
+- **New Dataverse columns (all single line of text):** Positions: `Employee Common Id` (`wfp_employeecommonid`) and `Current grade` (`wfp_currentgrade`). Units: `Roster org codes` (`wfp_rosterorgcodes`, length 400; holds Org codes separated by spaces). Filling a position needs the first, so add them before using the new fields.
+- The app now depends on `read-excel-file`. The updater runs `npm install` when `package.json` changes.
+
 ## Acting as a role
 
 Anyone with at least one role assignment gets an "Acting as" dropdown in the header. It lists each of their roles plus "Requestor (everyone)", which shows exactly what a user with no role sees and can do. It opens on their highest role. Choosing one limits the screens and actions to what that role allows. Users with no assigned role do not see it.

@@ -9,7 +9,7 @@ interface Props {
   access: Access
   onSelect: (id: string) => void
   onClose: () => void
-  onSetIncumbent: (p: Position, name: string | null, email: string) => Promise<void>
+  onSetIncumbent: (p: Position, name: string | null, email: string, employeeId: string) => Promise<void>
   /** Data administrators only. Pass null to make the position a top position. */
   onSetSupervisor?: (p: Position, supervisorId: string | null) => Promise<void>
 }
@@ -27,6 +27,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [empId, setEmpId] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [editingSup, setEditingSup] = useState(false)
@@ -42,12 +43,13 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
     finally { setBusy(false) }
   }
   useEffect(() => { setEditingSup(false); setSupId(p.supervisorId ?? '') }, [p.id, p.supervisorId])
-  useEffect(() => { setEditing(false); setErr(''); setName(p.incumbent); setEmail(p.incumbentEmail) }, [p.id, p.incumbent, p.incumbentEmail])
+  useEffect(() => { setEditing(false); setErr(''); setName(p.incumbent); setEmail(p.incumbentEmail); setEmpId(p.employeeId ?? '') }, [p.id, p.incumbent, p.incumbentEmail, p.employeeId])
 
   async function save(vacate: boolean) {
     if (!vacate && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email))) { setErr('Enter a name and a valid sign-in email.'); return }
+    if (!vacate && !/^\d{1,12}$/.test(empId.trim())) { setErr('Enter the Employee Common Id (numbers only).'); return }
     setBusy(true); setErr('')
-    try { await onSetIncumbent(p, vacate ? null : name.trim(), email.trim()); setEditing(false) }
+    try { await onSetIncumbent(p, vacate ? null : name.trim(), email.trim(), empId.trim()); setEditing(false) }
     catch (e) { setErr(e instanceof Error ? e.message : 'The change could not be saved.') }
     finally { setBusy(false) }
   }
@@ -66,6 +68,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
           <h2>{p.title}</h2>
           <div className={'nm' + (vac ? ' v' : '')}>{vac ? '— Position currently vacant —' : p.incumbent}</div>
           {!vac && p.incumbentEmail && <div className="mute small">{p.incumbentEmail}</div>}
+          {!vac && <div className="mute small">{p.employeeId ? <>Employee Common Id <span className="mono">{p.employeeId}</span></> : <span className="noid">No Employee Common Id yet</span>}{p.currentGrade ? ` · current grade ${p.currentGrade}` : ''}</div>}
           {vac && p.previousIncumbent && <div className="mute small">Previously {p.previousIncumbent}</div>}
         </div>
         <div className="sec">
@@ -112,6 +115,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
             <h3>{vac ? 'Fill this position' : 'Change incumbent'}</h3>
             <label className="field"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label className="field"><span>Sign-in email</span><input value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label className="field"><span>Employee Common Id</span><input inputMode="numeric" value={empId} onChange={(e) => setEmpId(e.target.value)} /></label>
             {err && <div className="err">{err}</div>}
             <div className="row">
               <button className="btn pri" disabled={busy} onClick={() => save(false)}>Save</button>
@@ -122,7 +126,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
         )}
       </div>
       {!editing && access.canEditInc && (
-        <div className="df"><button className="btn pri" onClick={() => { setName(vac ? '' : p.incumbent); setEmail(vac ? '' : p.incumbentEmail); setEditing(true) }}>{vac ? 'Fill position' : 'Edit incumbent'}</button></div>
+        <div className="df"><button className="btn pri" onClick={() => { setName(vac ? '' : p.incumbent); setEmail(vac ? '' : p.incumbentEmail); setEmpId(vac ? '' : p.employeeId ?? ''); setEditing(true) }}>{vac ? 'Fill position' : 'Edit incumbent'}</button></div>
       )}
       {!editing && !access.canEditInc && access.canDetail && (
         <div className="df"><button className="btn pri" disabled title="Incumbent update requests arrive with the next screens">Request an update</button></div>

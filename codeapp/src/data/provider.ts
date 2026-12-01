@@ -15,6 +15,7 @@ export interface DataProvider {
 
   listAreas(): Promise<Area[]>
   listUnits(areaId: string): Promise<Unit[]>
+  updateUnit(id: string, patch: Partial<Unit>): Promise<Unit>
 
   listPositions(areaId: string): Promise<Position[]>
   createPosition(p: New<Position>): Promise<Position>

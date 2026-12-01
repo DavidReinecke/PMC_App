@@ -44,7 +44,7 @@ export default function TableOfOrg(c: Props) {
     return (status === 'All' || p.status === status) &&
       (unit === 'All units' || p.unitName === unit) &&
       (effTitle === 'All titles' || p.title === effTitle) &&
-      (!q || `${p.positionId} ${p.title} ${p.incumbent} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
+      (!q || `${p.positionId} ${p.title} ${p.incumbent} ${p.employeeId ?? ''} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
   }).sort((x, y) => x.positionId.localeCompare(y.positionId)), [positions, byId, detailers, q, status, unit, effTitle])
   const unitNames = ['All units', ...Array.from(new Set([...units.map((u) => u.name), ...positions.map((p) => p.unitName)])).sort(compareUnits)]
 
@@ -108,7 +108,7 @@ export default function TableOfOrg(c: Props) {
                   {canEdit && <td className="chk" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${p.positionId}`} checked={checked.has(p.id)} onChange={() => toggle(p.id)} /></td>}
                   <td className="mono">{p.positionId}</td>
                   <td>{p.title}</td>
-                  <td>{p.status === 'Filled' ? p.incumbent : <><span className="vacant-text">Vacant</span>{detailers.get(p.id) ? <span className="detailer"> - Detailer {detailers.get(p.id)!.join(', ')}</span> : p.previousIncumbent ? <span className="vacant-text"> · was {p.previousIncumbent}</span> : null}</>}</td>
+                  <td>{p.status === 'Filled' ? <>{p.incumbent}<span className={'eid' + (p.employeeId ? '' : ' none')}>{p.employeeId ? `ID ${p.employeeId}` : 'No Employee Common Id'}</span></> : <><span className="vacant-text">Vacant</span>{detailers.get(p.id) ? <span className="detailer"> - Detailer {detailers.get(p.id)!.join(', ')}</span> : p.previousIncumbent ? <span className="vacant-text"> · was {p.previousIncumbent}</span> : null}</>}</td>
                   <td className="reports" onClick={(e) => { if (editing === p.id) e.stopPropagation() }}>
                     {editing === p.id ? (
                       <SupervisorPicker autoFocus positions={positions} exclude={invalidSupervisors(p, positions)} onPick={(id) => move([p.id], id)} onCancel={() => { if (!a.busy) setEditing(null) }} />

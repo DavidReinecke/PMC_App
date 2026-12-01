@@ -10,6 +10,7 @@ import OrgChart from './components/OrgChart'
 import PositionDrawer from './components/PositionDrawer'
 import TableOfOrg from './screens/TableOfOrg'
 import Pmc from './screens/Pmc'
+import RosterImport from './screens/RosterImport'
 import Incumbents from './screens/Incumbents'
 import Vacancies from './screens/Vacancies'
 import Labor from './screens/Labor'
@@ -17,7 +18,7 @@ import Roles from './screens/Roles'
 import { applyIncumbent, setSupervisor } from './data/services'
 import type { Ctx } from './ui/kit'
 
-type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roles'
+type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roster' | 'roles'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'chart', label: 'Org Chart' },
   { id: 'toe', label: 'Tables of Organization' },
@@ -25,6 +26,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'labor', label: 'Labor Estimate' },
   { id: 'pmc', label: 'PMC' },
   { id: 'inc', label: 'Incumbents' },
+  { id: 'roster', label: 'Roster Import' },
   { id: 'roles', label: 'Role Assignments' },
 ]
 
@@ -123,8 +125,8 @@ export default function App() {
   const access = useMemo(() => computeAccess(roles), [roles])
   const selected = positions.find((p) => p.id === selectedId) ?? null
 
-  async function setIncumbent(p: Position, name: string | null, email: string) {
-    const updated = await applyIncumbent(provider, p, name ? { name, email } : null, { name: user.name, email: user.email })
+  async function setIncumbent(p: Position, name: string | null, email: string, employeeId: string) {
+    const updated = await applyIncumbent(provider, p, name ? { name, email, employeeId } : null, { name: user.name, email: user.email })
     setPositions((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
     setNotice(name ? `${p.positionId} is now filled by ${name}.` : `${p.positionId} is now vacant.`)
     setTimeout(() => setNotice(''), 5000)
@@ -146,7 +148,7 @@ export default function App() {
       <header className="top">
         <div className="brand">Workforce Planner</div>
         <nav className="tabs" aria-label="Sections">
-          {TABS.filter((t) => t.id !== 'roles' || access.isDA).map((t) => (
+          {TABS.filter((t) => (t.id !== 'roles' && t.id !== 'roster') || access.isDA).map((t) => (
             <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
           ))}
         </nav>
@@ -201,6 +203,7 @@ export default function App() {
           {tab === 'pmc' && <Pmc {...ctx} />}
           {tab === 'inc' && <Incumbents {...ctx} />}
           {tab === 'roles' && access.isDA && <Roles {...ctx} />}
+          {tab === 'roster' && access.isDA && <RosterImport {...ctx} />}
         </section>
         {showDrawer && selected && (
           <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetSupervisor={changeSupervisor} />

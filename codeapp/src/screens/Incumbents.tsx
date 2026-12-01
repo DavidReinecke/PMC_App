@@ -52,6 +52,7 @@ export default function Incumbents(c: Ctx) {
 
 function Decide({ c, u, pos, onClose, onDone }: { c: Ctx; u: IncumbentUpdate; pos?: Position; onClose: () => void; onDone: (m: string) => void }) {
   const [comment, setComment] = useState('')
+  const [empId, setEmpId] = useState(pos?.employeeId ?? '')
   const a = useAction()
   const actor = { name: c.user.name, email: c.user.email }
   return (
@@ -68,10 +69,11 @@ function Decide({ c, u, pos, onClose, onDone }: { c: Ctx; u: IncumbentUpdate; po
       {u.comment && <><h3 className="h3">Decision comment · {u.decidedBy}, {fmtDate(u.decidedOn)}</h3><p className="memo">{u.comment}</p></>}
       {u.status === 'Pending' && c.access.canEditInc && pos && (
         <>
+          {u.type !== 'Vacate' && <Field label="New incumbent’s Employee Common Id (required to apply)"><input inputMode="numeric" value={empId} onChange={(e) => setEmpId(e.target.value)} /></Field>}
           <Field label="Comment (required to reject)" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           {a.err && <div className="err">{a.err}</div>}
           <div className="row">
-            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => decideIncumbentUpdate(c.provider, u, pos, true, comment, actor))) onDone(`${u.updateId} applied to ${pos.positionId}.`) }}>Apply</button>
+            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => decideIncumbentUpdate(c.provider, u, pos, true, comment, actor, empId))) onDone(`${u.updateId} applied to ${pos.positionId}.`) }}>Apply</button>
             <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => decideIncumbentUpdate(c.provider, u, pos, false, comment, actor))) onDone(`${u.updateId} rejected.`) }}>Reject</button>
           </div>
         </>
