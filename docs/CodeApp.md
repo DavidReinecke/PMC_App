@@ -121,7 +121,7 @@ With more than one area listed, chiefs and data administrators get an area picke
 
 ## Acting as a role
 
-A user with more than one role assignment gets an "Acting as" dropdown in the header: "All my roles" (default, all permissions combined) or any single role. Choosing one role limits the screens and actions to what that role allows. Users with one role or none do not see it.
+Anyone with at least one role assignment gets an "Acting as" dropdown in the header. It lists each of their roles plus "Requestor (everyone)", which shows exactly what a user with no role sees and can do. It opens on their highest role. Choosing one limits the screens and actions to what that role allows. Users with no assigned role do not see it.
 
 ## Reporting lines
 

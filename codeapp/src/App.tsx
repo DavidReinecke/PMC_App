@@ -51,7 +51,7 @@ export default function App() {
   const [details, setDetails] = useState<Detail[]>([])
   const [hiring, setHiring] = useState<HiringAction[]>([])
   const [allRoles, setRoles] = useState<RoleAssignment[]>([])
-  const [roleKey, setRoleKey] = useState('all')   // which of the user's roles they are acting as
+  const [roleKey, setRoleKey] = useState('')   // which role they are acting as. Empty means their highest role.
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [dark, setDark] = useState(() => !window.matchMedia?.('(prefers-color-scheme: light)').matches)
@@ -114,9 +114,12 @@ export default function App() {
 
   // Acting as one chosen role, or as all of the user's roles together
   const roleKeyOf = (r: RoleAssignment) => `${r.role}|${r.areaId ?? ''}|${r.allAreas ? 1 : 0}`
-  const roles = useMemo(() => (roleKey === 'all' ? allRoles : allRoles.filter((r) => roleKeyOf(r) === roleKey)), [allRoles, roleKey])
+  const ROLE_ORDER = ['Data administrator', 'GW11+ approver', 'GS/GW 10- approver', 'Budget', 'PMC member']
+  const sortedRoles = useMemo(() => [...allRoles].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)), [allRoles])
+  // Everyone is a requestor. "requestor" means acting with no assigned role, to see what an ordinary user sees
+  const activeKey = roleKey === 'requestor' || sortedRoles.some((r) => roleKeyOf(r) === roleKey) ? roleKey : sortedRoles[0] ? roleKeyOf(sortedRoles[0]) : 'requestor'
+  const roles = useMemo(() => (activeKey === 'requestor' ? [] : sortedRoles.filter((r) => roleKeyOf(r) === activeKey)), [sortedRoles, activeKey])
   const roleLabel = (r: RoleAssignment) => `${r.role} (${r.allAreas ? 'all areas' : areas.find((a) => a.id === r.areaId)?.name ?? 'one area'})`
-  useEffect(() => { if (roleKey !== 'all' && !allRoles.some((r) => roleKeyOf(r) === roleKey)) setRoleKey('all') }, [allRoles, roleKey])
   const access = useMemo(() => computeAccess(roles), [roles])
   const selected = positions.find((p) => p.id === selectedId) ?? null
 
@@ -151,11 +154,11 @@ export default function App() {
           {access.canSeeAll && areas.length > 1
             ? <select value={areaId} onChange={(e) => { setAreaId(e.target.value); setSelectedId(null) }} aria-label="Geographic area">{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
             : <span className="mute">{areas.find((a) => a.id === areaId)?.name} · your area</span>}
-          {allRoles.length > 1 && (
+          {allRoles.length > 0 && (
             <label className="rolepick">Acting as
-              <select value={roleKey} onChange={(e) => { setRoleKey(e.target.value); setSelectedId(null); setTab('chart') }} aria-label="Acting as role">
-                <option value="all">All my roles</option>
-                {allRoles.map((r) => <option key={roleKeyOf(r)} value={roleKeyOf(r)}>{roleLabel(r)}</option>)}
+              <select value={activeKey} onChange={(e) => { setRoleKey(e.target.value); setSelectedId(null); setTab('chart') }} aria-label="Acting as role">
+                {sortedRoles.map((r) => <option key={roleKeyOf(r)} value={roleKeyOf(r)}>{roleLabel(r)}</option>)}
+                <option value="requestor">Requestor (everyone)</option>
               </select>
             </label>
           )}
@@ -183,7 +186,7 @@ export default function App() {
       {provider.kind === 'sample' && !host && (
         <div className="banner">
           <span><b>Sample data</b> for development on a laptop. Changes are not saved after you reload.</span>
-          <label>Preview as <select value={preview} onChange={(e) => { setPreview(Number(e.target.value)); setSelectedId(null); setRoleKey('all') }}>
+          <label>Preview as <select value={preview} onChange={(e) => { setPreview(Number(e.target.value)); setSelectedId(null); setRoleKey('') }}>
             {PREVIEWS.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
           </select></label>
         </div>
