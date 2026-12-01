@@ -4,6 +4,7 @@ import { approvesGrade, approverRoleFor } from '@/data/access'
 import { clearRequest, commentRequest, returnRequest, submitRequest, withdrawRequest, type RequestDraft } from '@/data/services'
 import { Field, Modal, PriorityTag, Stat, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
+const STATUS_LABEL: Record<string, string> = { Cleared: 'Approved' }
 const STATUS_TONE = { Submitted: 'info', Cleared: 'ok', Returned: 'warn', Withdrawn: 'mute' } as const
 const blank: RequestDraft = { type: 'Advertise vacancy', positionId: null, unitId: null, proposedTitle: '', priority: 'Medium', payPlan: 'GS', grade: 11, employmentType: 'Full time', justification: '', fundingSource: '' }
 
@@ -25,7 +26,7 @@ export default function PmcRequests(c: Ctx) {
         <Stat label="Waiting for PMC" value={sub.length} tone={sub.length ? 'warn' : undefined} />
         <Stat label="Oldest waiting (days)" value={oldest} />
         <Stat label="Returned to requester" value={rows.filter((r) => r.status === 'Returned').length} />
-        <Stat label="Cleared" value={rows.filter((r) => r.status === 'Cleared').length} tone="ok" />
+        <Stat label="Approved" value={rows.filter((r) => r.status === 'Cleared').length} tone="ok" />
       </div>
       <div className="filters">
         <div className="seg">{(['Open', 'All'] as const).map((s) => <button key={s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>{s}</button>)}</div>
@@ -40,7 +41,7 @@ export default function PmcRequests(c: Ctx) {
               <tr key={r.id} tabIndex={0} onClick={() => setSel(r)} onKeyDown={(e) => e.key === 'Enter' && setSel(r)}>
                 <td className="mono">{r.requestId}</td><td>{r.type}</td>
                 <td>{r.type === 'Add position' ? `New: ${r.proposedTitle}` : posName(r.positionId)}</td>
-                <td><PriorityTag approved={null} requested={r.priority} /></td><td>{r.requestedBy}</td><td>{fmtDate(r.requestDate)}</td><td><Tag tone={STATUS_TONE[r.status]}>{r.status}</Tag></td>
+                <td><PriorityTag approved={null} requested={r.priority} /></td><td>{r.requestedBy}</td><td>{fmtDate(r.requestDate)}</td><td><Tag tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status] ?? r.status}</Tag></td>
               </tr>
             ))}
             {!shown.length && <tr><td colSpan={7} className="empty">No requests to show.</td></tr>}
@@ -64,7 +65,7 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
   return (
     <Modal title={`${r.requestId} · ${r.type}`} onClose={onClose}>
       <dl className="grid">
-        <div><dt>Status</dt><dd><Tag tone={STATUS_TONE[r.status]}>{r.status}</Tag></dd></div>
+        <div><dt>Status</dt><dd><Tag tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status] ?? r.status}</Tag></dd></div>
         <div><dt>Requested by</dt><dd>{r.requestedBy}<div className="mute small">{r.requestedByEmail}</div></dd></div>
         <div><dt>{r.type === 'Add position' ? 'Proposed title' : 'Position'}</dt><dd>{r.type === 'Add position' ? r.proposedTitle : posName(r.positionId)}</dd></div>
         {r.type === 'Add position' && <div><dt>Unit</dt><dd>{c.units.find((u) => u.id === r.unitId)?.name ?? '—'}</dd></div>}
@@ -81,16 +82,16 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
           <Field label="Add a comment" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           {a.err && <div className="err">{a.err}</div>}
           <div className="row"><button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => commentRequest(c.provider, r, comment, actor))) onDone(`Comment added to ${r.requestId}.`) }}>Add comment</button></div>
-          {open && <p className="mute small">Only the {need} can clear or return a grade {r.grade} request.</p>}
+          {open && <p className="mute small">Only the {need} can approve or return a grade {r.grade} request.</p>}
         </>
       )}
       {open && canDecide && (
         <>
-          <Field label="Approved priority (used when you clear)"><select value={approved} onChange={(e) => setApproved(e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="Approved priority (used when you approve)"><select value={approved} onChange={(e) => setApproved(e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Comment (required to return)" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           {a.err && <div className="err">{a.err}</div>}
           <div className="row">
-            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => clearRequest(c.provider, r, comment, approved, actor, c.roles))) onDone(`${r.requestId} cleared. A hiring action was opened.`) }}>Clear</button>
+            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => clearRequest(c.provider, r, comment, approved, actor, c.roles))) onDone(`${r.requestId} approved. A hiring action was opened.`) }}>Approve</button>
             <button className="btn" disabled={a.busy || !comment.trim()} title="Enter a comment to add it without deciding" onClick={async () => { if (await a.run(() => commentRequest(c.provider, r, comment, actor))) onDone(`Comment added to ${r.requestId}.`) }}>Comment only</button>
             <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => returnRequest(c.provider, r, comment, actor, c.roles))) onDone(`${r.requestId} returned to ${r.requestedBy}.`) }}>Return</button>
           </div>
