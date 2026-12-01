@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { PRIORITIES, type PayPlan, type EmploymentType, type Priority, type PositionRequest, type RequestType } from '@/data/types'
-import { clearRequest, returnRequest, submitRequest, withdrawRequest, type RequestDraft } from '@/data/services'
+import { approvesGrade, approverRoleFor } from '@/data/access'
+import { clearRequest, commentRequest, returnRequest, submitRequest, withdrawRequest, type RequestDraft } from '@/data/services'
 import { Field, Modal, PriorityTag, Stat, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 const STATUS_TONE = { Submitted: 'info', Cleared: 'ok', Returned: 'warn', Withdrawn: 'mute' } as const
@@ -58,6 +59,8 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
   const a = useAction()
   const actor = { name: c.user.name, email: c.user.email }
   const open = r.status === 'Submitted'
+  const canDecide = approvesGrade(c.roles, r.grade)
+  const need = approverRoleFor(r.grade)
   return (
     <Modal title={`${r.requestId} · ${r.type}`} onClose={onClose}>
       <dl className="grid">
@@ -72,21 +75,30 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
         <div><dt>Date</dt><dd>{fmtDate(r.requestDate)}</dd></div>
       </dl>
       <h3 className="h3">Justification</h3><p className="memo">{r.justification}</p>
-      {r.pmcComment && <><h3 className="h3">PMC comment{r.decidedBy ? ` · ${r.decidedBy}, ${fmtDate(r.decidedOn)}` : ''}</h3><p className="memo">{r.pmcComment}</p></>}
-      {open && c.access.canPMC && (
+      {r.pmcComment && <><h3 className="h3">Comments{r.decidedBy ? ` · decided by ${r.decidedBy}, ${fmtDate(r.decidedOn)}` : ''}</h3><p className="memo" style={{ whiteSpace: 'pre-wrap' }}>{r.pmcComment}</p></>}
+      {(open || r.status === 'Returned') && c.access.canPMC && !canDecide && (
+        <>
+          <Field label="Add a comment" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
+          {a.err && <div className="err">{a.err}</div>}
+          <div className="row"><button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => commentRequest(c.provider, r, comment, actor))) onDone(`Comment added to ${r.requestId}.`) }}>Add comment</button></div>
+          {open && <p className="mute small">Only the {need} can clear or return a grade {r.grade} request.</p>}
+        </>
+      )}
+      {open && canDecide && (
         <>
           <Field label="Approved priority (used when you clear)"><select value={approved} onChange={(e) => setApproved(e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="PMC comment (required to return)" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
+          <Field label="Comment (required to return)" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           {a.err && <div className="err">{a.err}</div>}
           <div className="row">
-            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => clearRequest(c.provider, r, comment, approved, actor))) onDone(`${r.requestId} cleared. A hiring action was opened.`) }}>Clear</button>
-            <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => returnRequest(c.provider, r, comment, actor))) onDone(`${r.requestId} returned to ${r.requestedBy}.`) }}>Return</button>
+            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => clearRequest(c.provider, r, comment, approved, actor, c.roles))) onDone(`${r.requestId} cleared. A hiring action was opened.`) }}>Clear</button>
+            <button className="btn" disabled={a.busy || !comment.trim()} title="Enter a comment to add it without deciding" onClick={async () => { if (await a.run(() => commentRequest(c.provider, r, comment, actor))) onDone(`Comment added to ${r.requestId}.`) }}>Comment only</button>
+            <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => returnRequest(c.provider, r, comment, actor, c.roles))) onDone(`${r.requestId} returned to ${r.requestedBy}.`) }}>Return</button>
           </div>
         </>
       )}
       {(r.status === 'Submitted' || r.status === 'Returned') && mine && (
         <>
-          {a.err && !c.access.canPMC && <div className="err">{a.err}</div>}
+          {a.err && !c.access.canPMC && !canDecide && <div className="err">{a.err}</div>}
           <div className="row top">
             <button className="btn" onClick={onEdit}>{r.status === 'Returned' ? 'Edit and resubmit' : 'Edit'}</button>
             <button className="btn danger" disabled={a.busy} onClick={async () => { if (await a.run(() => withdrawRequest(c.provider, r))) onDone(`${r.requestId} withdrawn.`) }}>Withdraw</button>

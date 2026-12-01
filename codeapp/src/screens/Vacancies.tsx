@@ -1,3 +1,4 @@
+import { approvesGrade, approverRoleFor } from '@/data/access'
 import { useMemo, useState } from 'react'
 import { PRIORITIES, type FundingStatus, type HiringAction, type Priority, type Stage } from '@/data/types'
 import { ADVANCE_STAGES, PRIORITY_RANK, effectivePriority, recordDetail, setApprovedPriority, setEntryOnDuty, setFunding, setStage, submitSelection, today } from '@/data/services'
@@ -83,10 +84,10 @@ function ActionModal({ c, h, details, onClose, onChanged }: { c: Ctx; h: HiringA
       <div className="blk"><h3 className="h3">Hiring priority</h3>
         <div className="row">
           <span>Requested: <PriorityTag approved={null} requested={h.requestedPriority} plain /></span>
-          <select value={h.approvedPriority ?? ''} disabled={!c.access.canPMC || a.busy} onChange={async (e) => { const v = e.target.value as Priority; if (await a.run(() => setApprovedPriority(c.provider, h, v, actor))) await onChanged(`${h.actionId} priority: ${v}.`) }}>
+          <select value={h.approvedPriority ?? ''} disabled={!approvesGrade(c.roles, p.grade) || a.busy} onChange={async (e) => { const v = e.target.value as Priority; if (await a.run(() => setApprovedPriority(c.provider, h, p.grade, v, actor, c.roles))) await onChanged(`${h.actionId} priority: ${v}.`) }}>
             <option value="" disabled>Approved: not set</option>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}
           </select>
-          {!c.access.canPMC && <span className="mute small">PMC members, chiefs and data administrators set the approved priority.</span>}
+          {!approvesGrade(c.roles, p.grade) && <span className="mute small">Only the {approverRoleFor(p.grade)} (or a data administrator) sets the approved priority for grade {p.grade}.</span>}
         </div>
         {h.priorityBy && h.approvedPriority && <p className="mute small">Set by {h.priorityBy}.</p>}
       </div>

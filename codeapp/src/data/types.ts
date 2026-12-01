@@ -30,8 +30,7 @@ export interface Position {
 }
 
 export type RoleName =
-  | 'Budget' | 'Area fire chief' | 'Deputy chief' | 'Assistant Chief Operations'
-  | 'Assistant Chief Support Services' | 'PMC member' | 'Data administrator'
+  | 'Budget' | 'GW11+ approver' | 'GS/GW 10- approver' | 'PMC member' | 'Data administrator'
 
 export interface RoleAssignment { role: RoleName; areaId: string | null; allAreas: boolean }
 
@@ -52,7 +51,7 @@ export interface HiringAction {
   priorityBy: string
 }
 
-export type ApproverGroup = 'Supervisor' | 'Budget' | 'Assistant Chief Operations' | 'Assistant Chief Support Services' | 'Area chief or deputy'
+export type ApproverGroup = 'Supervisor' | 'Budget' | 'GW11+ approver' | 'GS/GW 10- approver'
 export type Decision = 'Waiting' | 'Pending' | 'Approved' | 'Returned'
 export interface SelectionStep {
   id: string; name: string; actionId: string; areaId: string; sequence: 1 | 2 | 3; group: ApproverGroup

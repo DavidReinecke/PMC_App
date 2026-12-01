@@ -15,7 +15,7 @@ export const HIRING: HiringAction[] = [
 export const STEPS: SelectionStep[] = [
   { id: 'S-1', name: 'HA-0004 · Step 1', actionId: 'HA-0004', areaId: A, sequence: 1, group: 'Supervisor', decision: 'Approved', decidedBy: 'Sam Delgado', decidedOn: day(-3), comment: 'Strong fit.', round: 1, supervisorEmail: 'sam.delgado@example.gov', positionText: 'GA Center Manager' },
   { id: 'S-2', name: 'HA-0004 · Step 2', actionId: 'HA-0004', areaId: A, sequence: 2, group: 'Budget', decision: 'Pending', decidedBy: '', decidedOn: null, comment: '', round: 1, supervisorEmail: 'sam.delgado@example.gov', positionText: 'GA Center Manager' },
-  { id: 'S-3', name: 'HA-0004 · Step 3', actionId: 'HA-0004', areaId: A, sequence: 3, group: 'Area chief or deputy', decision: 'Waiting', decidedBy: '', decidedOn: null, comment: '', round: 1, supervisorEmail: 'sam.delgado@example.gov', positionText: 'GA Center Manager' },
+  { id: 'S-3', name: 'HA-0004 · Step 3', actionId: 'HA-0004', areaId: A, sequence: 3, group: 'GW11+ approver', decision: 'Waiting', decidedBy: '', decidedOn: null, comment: '', round: 1, supervisorEmail: 'sam.delgado@example.gov', positionText: 'GA Center Manager' },
 ]
 
 export const REQUESTS: PositionRequest[] = [
@@ -30,9 +30,9 @@ export const UPDATES: IncumbentUpdate[] = [
 
 export const ROLE_ROWS: RoleRow[] = [
   { id: 'RR-1', person: 'Pat Sample', email: 'pat.sample@example.gov', role: 'Data administrator', status: 'Active', areaId: null, allAreas: true, startDate: '2026-01-05' },
-  { id: 'RR-2', person: 'Dana Whitfield', email: 'dana.whitfield@example.gov', role: 'Area fire chief', status: 'Active', areaId: A, allAreas: false, startDate: '2026-01-05' },
-  { id: 'RR-3', person: 'Marcus Hale', email: 'marcus.hale@example.gov', role: 'Deputy chief', status: 'Active', areaId: A, allAreas: false, startDate: '2026-01-05' },
-  { id: 'RR-4', person: 'Priya Nandakumar', email: 'priya.nandakumar@example.gov', role: 'Assistant Chief Support Services', status: 'Active', areaId: A, allAreas: false, startDate: '2026-01-05' },
+  { id: 'RR-2', person: 'Dana Whitfield', email: 'dana.whitfield@example.gov', role: 'GW11+ approver', status: 'Active', areaId: A, allAreas: false, startDate: '2026-01-05' },
+  { id: 'RR-3', person: 'Marcus Hale', email: 'marcus.hale@example.gov', role: 'GW11+ approver', status: 'Active', areaId: A, allAreas: false, startDate: '2026-01-05' },
+  { id: 'RR-4', person: 'Priya Nandakumar', email: 'priya.nandakumar@example.gov', role: 'GS/GW 10- approver', status: 'Active', areaId: A, allAreas: false, startDate: '2026-01-05' },
   { id: 'RR-5', person: 'Wen Li', email: 'wen.li@example.gov', role: 'Budget', status: 'Active', areaId: A, allAreas: false, startDate: '2026-02-01' },
   { id: 'RR-6', person: 'Riley Quinn', email: 'riley.quinn@example.gov', role: 'PMC member', status: 'Active', areaId: A, allAreas: false, startDate: '2026-02-01' },
   { id: 'RR-7', person: 'Jordan Pike', email: 'jordan.pike@example.gov', role: 'PMC member', status: 'Ended', areaId: A, allAreas: false, startDate: '2025-03-01' },

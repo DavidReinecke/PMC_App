@@ -101,6 +101,14 @@ The app is limited to the Northern Rockies for now. The list lives in `codeapp/s
 
 With more than one area listed, chiefs and data administrators get an area picker in the header. Everyone else sees only their own area.
 
+## Roles
+
+- **GW11+ approver** approves selections and vacancy announcements (clearing a PMC request) for grade 11 and above.
+- **GS/GW 10- approver** does the same for grade 10 and below.
+- **PMC member** sees every request and can add comments, but cannot clear, return or approve anything.
+- Data administrators can approve at any grade. Budget approves funding as before.
+- Existing Dataverse choice values are kept: Area fire chief and Deputy chief read as GW11+ approver, and Assistant Chief Operations and Support Services read as GS/GW 10- approver. No data migration is needed.
+
 ## Acting as a role
 
 A user with more than one role assignment gets an "Acting as" dropdown in the header: "All my roles" (default, all permissions combined) or any single role. Choosing one role limits the screens and actions to what that role allows. Users with one role or none do not see it.

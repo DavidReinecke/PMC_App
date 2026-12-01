@@ -1,7 +1,7 @@
 // Business rules. They use only the primitive operations on DataProvider, so they behave the same
 // against sample data and Dataverse. Each function throws an Error with a plain message when a rule is broken.
 import type { DataProvider } from './provider'
-import { descendantIds } from './access'
+import { approverRoleFor, approvesGrade, descendantIds } from './access'
 import type {
   ApproverGroup, EventType, HiringAction, IncumbentUpdate, LaborSetting, PayPlan, PayRate, Priority, Position, PositionRequest,
   RoleName, RoleRow, SelectionStep, Stage,
@@ -89,8 +89,18 @@ export const withdrawRequest = (p: DataProvider, r: PositionRequest) => {
   need(r.status === 'Submitted' || r.status === 'Returned', 'Only an open request can be withdrawn.')
   return p.updateRequest(r.id, { status: 'Withdrawn' })
 }
-export async function clearRequest(p: DataProvider, r: PositionRequest, comment: string, approved: Priority, actor: Actor) {
+/** Adds a dated, signed line to the request's comment thread without changing its status. */
+const addComment = (old: string, comment: string, actor: Actor) => (comment.trim() ? [old.trim(), `${actor.name} (${today()}): ${comment.trim()}`].filter(Boolean).join('\n') : old)
+export async function commentRequest(p: DataProvider, r: PositionRequest, comment: string, actor: Actor) {
+  need(r.status === 'Submitted' || r.status === 'Returned', 'Comments can only be added to an open request.')
+  need(comment.trim(), 'Enter a comment.')
+  return p.updateRequest(r.id, { pmcComment: addComment(r.pmcComment, comment, actor) })
+}
+const needApprover = (r: PositionRequest, roles: { role: RoleName }[]) =>
+  need(approvesGrade(roles, r.grade), `Only the ${approverRoleFor(r.grade)} can decide a grade ${r.grade} request.`)
+export async function clearRequest(p: DataProvider, r: PositionRequest, comment: string, approved: Priority, actor: Actor, roles: { role: RoleName }[]) {
   need(r.status === 'Submitted', 'This request was already decided.')
+  needApprover(r, roles)
   let positionId = r.positionId
   if (r.type === 'Add position') {
     const unit = (await p.listUnits(r.areaId)).find((u) => u.id === r.unitId)
@@ -109,12 +119,13 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
     await log(p, r.areaId, 'Stage change', `${r.requestId} cleared. Hiring action opened at Cleared to advertise`, actor.name, comment)
   }
   if (existing) await p.updateHiringAction(existing.id, { requestedPriority: r.priority, approvedPriority: approved, priorityBy: actor.name })
-  return p.updateRequest(r.id, { status: 'Cleared', decidedBy: actor.name, decidedOn: today(), pmcComment: comment.trim(), positionId })
+  return p.updateRequest(r.id, { status: 'Cleared', decidedBy: actor.name, decidedOn: today(), pmcComment: addComment(r.pmcComment, comment, actor), positionId })
 }
-export function returnRequest(p: DataProvider, r: PositionRequest, comment: string, actor: Actor) {
+export function returnRequest(p: DataProvider, r: PositionRequest, comment: string, actor: Actor, roles: { role: RoleName }[]) {
   need(r.status === 'Submitted', 'This request was already decided.')
+  needApprover(r, roles)
   need(comment.trim(), 'Enter a comment explaining what to change.')
-  return p.updateRequest(r.id, { status: 'Returned', decidedBy: actor.name, decidedOn: today(), pmcComment: comment.trim() })
+  return p.updateRequest(r.id, { status: 'Returned', decidedBy: actor.name, decidedOn: today(), pmcComment: addComment(r.pmcComment, comment, actor) })
 }
 
 // ---------- hiring ----------
@@ -131,9 +142,8 @@ export function parseGrade(text: string, pos: Position): { plan: PayPlan; grade:
   const m = /^(GS|GW|WG)-(\d{1,2})/i.exec(text.trim())
   return m ? { plan: m[1].toUpperCase() as PayPlan, grade: Number(m[2]) } : { plan: pos.payPlan, grade: pos.grade }
 }
-export function finalApprover(plan: PayPlan, grade: number): ApproverGroup {
-  if (grade >= 10) return 'Area chief or deputy'
-  return plan === 'GW' ? 'Assistant Chief Operations' : 'Assistant Chief Support Services'
+export function finalApprover(_plan: PayPlan, grade: number): ApproverGroup {
+  return approverRoleFor(grade) as ApproverGroup
 }
 
 export async function submitSelection(p: DataProvider, h: HiringAction, pos: Position, all: Position[], candidate: string, gradeText: string, actor: Actor) {
@@ -156,9 +166,7 @@ export async function submitSelection(p: DataProvider, h: HiringAction, pos: Pos
 }
 
 const FINAL_ROLES: Record<ApproverGroup, RoleName[]> = {
-  Supervisor: [], Budget: ['Budget'],
-  'Assistant Chief Operations': ['Assistant Chief Operations'], 'Assistant Chief Support Services': ['Assistant Chief Support Services'],
-  'Area chief or deputy': ['Area fire chief', 'Deputy chief'],
+  Supervisor: [], Budget: ['Budget'], 'GW11+ approver': ['GW11+ approver'], 'GS/GW 10- approver': ['GS/GW 10- approver'],
 }
 export function canDecide(step: SelectionStep, email: string, roles: { role: RoleName }[], isDA: boolean): boolean {
   if (step.decision !== 'Pending') return false
@@ -203,7 +211,8 @@ export const PRIORITY_RANK: Record<Priority, number> = { Critical: 0, High: 1, M
 /** Approved rating wins; until someone approves one, the requestor's rating is used. */
 export const effectivePriority = (h: Pick<HiringAction, 'requestedPriority' | 'approvedPriority'>): Priority | null => h.approvedPriority ?? h.requestedPriority
 
-export async function setApprovedPriority(p: DataProvider, h: HiringAction, v: Priority, actor: Actor) {
+export async function setApprovedPriority(p: DataProvider, h: HiringAction, grade: number, v: Priority, actor: Actor, roles: { role: RoleName }[]) {
+  need(approvesGrade(roles, grade), `Only the ${approverRoleFor(grade)} can approve the priority of a grade ${grade} position.`)
   const updated = await p.updateHiringAction(h.id, { approvedPriority: v, priorityBy: actor.name })
   await log(p, h.areaId, 'Stage change', `${h.actionId}: priority set to ${v}`, actor.name)
   return updated

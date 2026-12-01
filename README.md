@@ -39,9 +39,8 @@ Set when the selection is submitted, from the proposed grade you type (for examp
 
 | Proposed grade | Final approver (step 3) |
 |---|---|
-| GW below 10 | Assistant Chief, Operations |
-| GS or WG below 10 | Assistant Chief, Support Services |
-| Any scale at 10 or above | Area fire chief or deputy chief |
+| Grade 10 or below (GS or GW) | GS/GW 10- approver |
+| Grade 11 or above | GW11+ approver |
 
 A return sends the hiring action back to Interviews and keeps the old steps; the next submission adds a new round.
 

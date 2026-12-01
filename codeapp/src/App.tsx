@@ -33,9 +33,10 @@ const TABS: { id: Tab; label: string }[] = [
 // "Preview as" choices, shown only with sample data so every role's view can be tried
 const PREVIEWS: { label: string; person: Person; roles: RoleAssignment[] }[] = [
   { label: 'Data administrator, all areas', person: { name: 'Pat Sample', email: 'pat.sample@example.gov' }, roles: [{ role: 'Data administrator', areaId: null, allAreas: true }] },
-  { label: 'Area fire chief', person: { name: 'Dana Whitfield', email: 'dana.whitfield@example.gov' }, roles: [{ role: 'Area fire chief', areaId: 'area-nr', allAreas: false }] },
+  { label: 'GW11+ approver', person: { name: 'Dana Whitfield', email: 'dana.whitfield@example.gov' }, roles: [{ role: 'GW11+ approver', areaId: 'area-nr', allAreas: false }] },
+  { label: 'GS/GW 10- approver', person: { name: 'Priya Nandakumar', email: 'priya.nandakumar@example.gov' }, roles: [{ role: 'GS/GW 10- approver', areaId: 'area-nr', allAreas: false }] },
   { label: 'PMC member', person: { name: 'Riley Quinn', email: 'riley.quinn@example.gov' }, roles: [{ role: 'PMC member', areaId: 'area-nr', allAreas: false }] },
-  { label: 'Chief + PMC member + Budget (several roles)', person: { name: 'Jordan Ellis', email: 'jordan.ellis@example.gov' }, roles: [{ role: 'Area fire chief', areaId: 'area-nr', allAreas: false }, { role: 'PMC member', areaId: 'area-nr', allAreas: false }, { role: 'Budget', areaId: 'area-nr', allAreas: false }] },
+  { label: 'Approver + PMC member + Budget (several roles)', person: { name: 'Jordan Ellis', email: 'jordan.ellis@example.gov' }, roles: [{ role: 'GW11+ approver', areaId: 'area-nr', allAreas: false }, { role: 'PMC member', areaId: 'area-nr', allAreas: false }, { role: 'Budget', areaId: 'area-nr', allAreas: false }] },
   { label: 'Supervisor (Unit Fire Chief)', person: { name: 'Colby Reyes', email: 'colby.reyes@example.gov' }, roles: [] },
   { label: 'Employee, no role', person: { name: 'Taylor Brooks', email: 'taylor.brooks@example.gov' }, roles: [] },
 ]

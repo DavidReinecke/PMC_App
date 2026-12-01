@@ -50,9 +50,9 @@ The numbers go in the order the choices were created: first choice = 100000000, 
 - Position status: Filled, Vacant
 - Funding status: Approved, Pending, Not approved
 - Stage: Draft, PMC review, Cleared to advertise, Announced, Certificate issued, Interviews, Selection approval, Selection approved, Offer
-- Approver group: Supervisor, Budget, Assistant Chief Operations, Assistant Chief Support Services, Area chief or deputy
+- Approver group: Supervisor, Budget, Assistant Chief Operations, Assistant Chief Support Services, Area chief or deputy (the app reads the two assistant chief values as GS/GW 10- approver and Area chief or deputy as GW11+ approver)
 - Decision: Waiting, Pending, Approved, Returned
-- Role: Budget, Area fire chief, Deputy chief, Assistant Chief Operations, Assistant Chief Support Services, PMC member, Data administrator
+- Role: Budget, Area fire chief, Deputy chief, Assistant Chief Operations, Assistant Chief Support Services, PMC member, Data administrator (the app reads Area fire chief and Deputy chief as GW11+ approver, and the two assistant chiefs as GS/GW 10- approver; you can rename these choice labels in the maker portal without changing the stored values)
 - Assignment status: Active, Ended
 
 ## Other value types
