@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Position } from '@/data/types'
 import { FIRST_UNIT, compareUnits } from '@/data/sort'
 import { onChartIds } from '@/data/reporting'
+import { displayTitle, hasCustomTitle } from '@/data/titles'
 import { NH, NW, buildTree, computeLayout, linkPaths } from './orgLayout'
 
 interface Props { positions: Position[]; unitNames: string[]; selectedId: string | null; onSelect: (id: string | null) => void; onShowUnassigned?: () => void }
@@ -162,12 +163,13 @@ export default function OrgChart({ positions: everyPosition, unitNames: allUnitN
                   type="button"
                   className={`node ${vac ? 'vac' : 'fil'}${selectedId === id ? ' sel' : ''}${ctx.has(id) ? ' ctx' : ''}`}
                   style={{ left: q.x, top: q.y }}
-                  aria-label={`${p.title}, ${vac ? 'vacant' : p.incumbent}`}
+                  aria-label={`${displayTitle(p)}, ${vac ? 'vacant' : p.incumbent}`}
+                  title={hasCustomTitle(p) ? `OPM position title: ${p.title}` : undefined}
                   onClick={() => onSelect(id)}
                 >
                   <div className="rail">{vac ? '!' : initials(p.incumbent)}</div>
                   <div className="body">
-                    <div className="t">{p.title}</div>
+                    <div className="t">{displayTitle(p)}</div>
                     <div className="who">{vac ? 'Vacant' : p.incumbent}{p.unitName && p.unitName !== 'Area Office' ? ` · ${p.unitName}` : ''}</div>
                     <div className="chips">
                       <span className="chip">{p.payPlan}-{p.grade}</span>
@@ -178,7 +180,7 @@ export default function OrgChart({ positions: everyPosition, unitNames: allUnitN
                 </button>
                 {nk > 0 && (
                   <button type="button" className="tog" style={{ left: q.x + NW / 2 - 12, top: q.y + NH - 12 }}
-                    aria-label={`${open.has(id) ? 'Collapse' : 'Expand'} ${p.title}`} onPointerDown={(e) => e.stopPropagation()}
+                    aria-label={`${open.has(id) ? 'Collapse' : 'Expand'} ${displayTitle(p)}`} onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => { e.stopPropagation(); toggle(id) }}>{open.has(id) ? '−' : '+'}</button>
                 )}
               </div>

@@ -2,6 +2,7 @@ import { approvesGrade, approverRoleFor } from '@/data/access'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PRIORITIES, type FundingStatus, type HiringAction, type Priority, type PositionRequest, type Stage } from '@/data/types'
 import { ADVANCE_STAGES, PRIORITY_RANK, SELECTION_STAGES, effectivePriority, canWorkAction, isRequestOwner, recordDetail, requestForAction, setApprovedPriority, setEntryOnDuty, setFunding, setStage, submitSelection, today } from '@/data/services'
+import { displayTitle } from '@/data/titles'
 import { Field, Modal, PriorityTag, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 export const STAGE_TONE: Record<Stage, 'info' | 'warn' | 'ok' | 'mute'> = {
@@ -30,7 +31,7 @@ export default function Vacancies(c: Ctx) {
   const dutyOptions = useMemo(() => [...new Set(data.h.map((h) => h.dutyLocation?.trim()).filter(Boolean) as string[])].sort(), [data.h])
   const rows = useMemo(() => data.h.filter((h) => {
     const p = pos(h.positionId)
-    return (scope === 'all' || isMine(h)) && (stage === 'All stages' || h.stage === stage) && (prio === 'All priorities' || effectivePriority(h) === prio) && (!q || `${h.actionId} ${p?.title} ${p?.unitName} ${h.candidate}`.toLowerCase().includes(q.toLowerCase()))
+    return (scope === 'all' || isMine(h)) && (stage === 'All stages' || h.stage === stage) && (prio === 'All priorities' || effectivePriority(h) === prio) && (!q || `${h.actionId} ${p?.title} ${p?.customTitle ?? ''} ${p?.unitName} ${h.candidate}`.toLowerCase().includes(q.toLowerCase()))
   }).sort((a, b) => (PRIORITY_RANK[effectivePriority(a) ?? 'Low'] - PRIORITY_RANK[effectivePriority(b) ?? 'Low']) || (pos(a.positionId)?.vacantSince ?? '').localeCompare(pos(b.positionId)?.vacantSince ?? '')), [data.h, q, stage, prio, c.positions]) // eslint-disable-line react-hooks/exhaustive-deps
   const sel = data.h.find((h) => h.id === selId) ?? null
   const detailedIn = (positionId: string) => data.d.filter((d) => d.homePositionId === positionId).map((d) => pos(d.detailedToId)?.incumbent).filter(Boolean)
@@ -53,7 +54,7 @@ export default function Vacancies(c: Ctx) {
           <tbody>
             {rows.map((h) => { const p = pos(h.positionId); const dt = detailedIn(h.positionId); return (
               <tr key={h.id} tabIndex={0} className={selId === h.id ? 'sel' : ''} onClick={() => setSelId(h.id)} onKeyDown={(e) => e.key === 'Enter' && setSelId(h.id)}>
-                <td><PriorityTag approved={h.approvedPriority} requested={h.requestedPriority} /></td><td className="mono">{h.actionId}</td><td>{p?.title}</td><td>{p?.unitName}</td><td>{p ? `${p.payPlan}-${p.grade}` : ''}</td><td>{requestForAction(h, reqs)?.requestedBy ?? '—'}</td>
+                <td><PriorityTag approved={h.approvedPriority} requested={h.requestedPriority} /></td><td className="mono">{h.actionId}</td><td>{p ? displayTitle(p) : ''}</td><td>{p?.unitName}</td><td>{p ? `${p.payPlan}-${p.grade}` : ''}</td><td>{requestForAction(h, reqs)?.requestedBy ?? '—'}</td>
                 <td><Tag tone={STAGE_TONE[h.stage]}>{h.stage}</Tag>{isMine(h) && SELECTION_STAGES.includes(h.stage) && <> <Tag tone="warn">Your selection</Tag></>}</td><td>{h.candidate || '—'}</td>
                 <td>{p?.status === 'Vacant' ? `${daysSince(p.vacantSince)} d` : '—'}</td><td>{p?.status === 'Vacant' ? p.fundingStatus : '—'}</td>
                 <td>{dt.length ? <Tag tone="info">Detailed in: {dt.join(', ')}</Tag> : ''}</td>
@@ -91,13 +92,13 @@ function ActionModal({ c, h, details, dutyOptions, onClose, onChanged }: { c: Ct
   const at = FLOW.indexOf(h.stage)
 
   return (
-    <Modal title={`${h.actionId} · ${p.title}`} onClose={onClose}>
+    <Modal title={`${h.actionId} · ${displayTitle(p)}`} onClose={onClose}>
       <div className="stagebar" aria-label="Where this hiring action is">{FLOW.map((f, i) => <span key={f} className={i === at ? 'cur' : i < at ? 'done' : ''}>{i < at ? '✓ ' : ''}{f}</span>)}</div>
       <dl className="grid">
         <div><dt>Position</dt><dd>{p.positionId} · {p.unitName}</dd></div>
         <div><dt>Grade</dt><dd>{p.payPlan}-{p.grade} · {p.employmentType}</dd></div>
         <div><dt>Stage</dt><dd>{h.stage}</dd></div>
-        <div><dt>Reports to</dt><dd>{boss?.title ?? '—'}</dd></div>
+        <div><dt>Reports to</dt><dd>{boss ? displayTitle(boss) : '—'}</dd></div>
         {h.candidate && <div><dt>Selected candidate</dt><dd>{h.candidate} · {h.proposedGrade}</dd></div>}
         {h.dutyLocation && <div><dt>Duty location</dt><dd>{h.dutyLocation}</dd></div>}
         {h.incentives && <div><dt>Hiring incentives promised</dt><dd>{h.incentives}</dd></div>}

@@ -50,7 +50,7 @@ interface Svc {
   delete(id: string): Promise<{ success: boolean; error?: unknown }>
 }
 
-const NEW_COLUMN = /wfp_(employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives)/i
+const NEW_COLUMN = /wfp_(employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives|customtitle|reportstoposition)/i
 function fail(what: string, error: unknown): never {
   const msg = error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error ?? 'unknown error')
   const hint = NEW_COLUMN.test(msg) ? ' A new Dataverse column is missing. Add it as described in docs/CodeApp.md, then try again.' : ''
@@ -134,7 +134,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
       fundingStatus: FUNDING.toLabel(r.wfp_fundingstatus) ?? 'Approved',
       vacantSince: date(r.wfp_vacantsince),
       prepPercent: r.wfp_preppercent ?? null, premiumOverride: r.wfp_premiumoverride ?? null,
-      employeeId: str(r.wfp_employeecommonid).trim(), currentGrade: str(r.wfp_currentgrade).trim(),
+      employeeId: str(r.wfp_employeecommonid).trim(), customTitle: str(r.wfp_customtitle).trim(), currentGrade: str(r.wfp_currentgrade).trim(),
     }
   }
   function posRow(p: Partial<Position>): Row {
@@ -152,6 +152,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     if (has(p, 'previousIncumbent')) o.wfp_previousincumbent = p.previousIncumbent
     if (has(p, 'supervisorId')) o['wfp_position_supervisor@odata.bind'] = bind('wfp_positions', p.supervisorId)
     if (has(p, 'isTop')) o.wfp_istop = !!p.isTop
+    if (has(p, 'customTitle')) o.wfp_customtitle = p.customTitle
     if (has(p, 'fundingStatus')) o.wfp_fundingstatus = FUNDING.toNum[p.fundingStatus!]
     if (has(p, 'vacantSince')) o.wfp_vacantsince = p.vacantSince ?? null
     if (has(p, 'prepPercent')) o.wfp_preppercent = p.prepPercent ?? null
@@ -221,6 +222,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     requestedByEmail: str(r.wfp_requestedbyemail).toLowerCase(), requestDate: date(r.wfp_requestdate) ?? '',
     status: REQSTATUS.toLabel(r.wfp_requeststatus) ?? 'Submitted', decidedBy: str(r.wfp_decidedby), decidedOn: date(r.wfp_decidedon), pmcComment: str(r.wfp_pmccomment),
     backupName: str(r.wfp_backupname), backupEmail: str(r.wfp_backupemail).toLowerCase(),
+    reportsToId: str(r.wfp_reportstoposition) || null,
   })
   function reqRow(x: Partial<PositionRequest>): Row {
     const o: Row = {}
@@ -230,6 +232,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     if (has(x, 'unitId')) o['wfp_positionrequest_unit@odata.bind'] = bind('wfp_units', x.unitId)
     if (has(x, 'areaId')) o['wfp_positionrequest_geographicarea@odata.bind'] = bind('wfp_geographicareas', x.areaId)
     if (has(x, 'proposedTitle')) o.wfp_proposedtitle = x.proposedTitle
+    if (has(x, 'reportsToId')) o.wfp_reportstoposition = x.reportsToId ?? ''
     if (has(x, 'payPlan')) o.wfp_payplan = PAYPLAN.toNum[x.payPlan!]
     if (has(x, 'grade')) o.wfp_topgrade = x.grade
     if (has(x, 'employmentType')) o.wfp_employmenttype = EMPLOY.toNum[x.employmentType!]

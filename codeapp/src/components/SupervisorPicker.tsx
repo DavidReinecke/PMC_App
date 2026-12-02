@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Position } from '@/data/types'
 import { UNASSIGNED } from '@/data/reporting'
+import { displayTitle } from '@/data/titles'
 
-export const positionLabel = (p: Position) => `${p.positionId} · ${p.title} — ${p.status === 'Filled' && p.incumbent ? p.incumbent : 'Vacant'}`
+export const positionLabel = (p: Position) => `${p.positionId} · ${displayTitle(p)} — ${p.status === 'Filled' && p.incumbent ? p.incumbent : 'Vacant'}`
 const LIMIT = 40
 
 interface Props {
@@ -32,7 +33,7 @@ export default function SupervisorPicker({ positions, exclude, onPick, onCancel,
     const scored: { p: Position; s: number }[] = []
     for (const p of positions) {
       if (exclude.has(p.id)) continue
-      const hay = `${p.positionId} ${p.title} ${p.incumbent} ${p.unitName} ${p.status === 'Vacant' ? 'vacant' : ''}`.toLowerCase()
+      const hay = `${p.positionId} ${p.title} ${p.customTitle ?? ''} ${p.incumbent} ${p.unitName} ${p.status === 'Vacant' ? 'vacant' : ''}`.toLowerCase()
       if (!tokens.every((t) => hay.includes(t))) continue
       const id = p.positionId.toLowerCase(), who = p.incumbent.toLowerCase()
       const s = tokens.some((t) => id.startsWith(t)) ? 0 : tokens.some((t) => who.split(/\s+/).some((w) => w.startsWith(t))) ? 1 : 2
@@ -87,7 +88,7 @@ export default function SupervisorPicker({ positions, exclude, onPick, onCancel,
             const idx = i + leads.length
             return (
               <li key={p.id} role="option" aria-selected={hi === idx} className={hi === idx ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(idx)} onClick={() => pick(idx)}>
-                <span className="mono">{p.positionId}</span> <span>{p.title}</span>
+                <span className="mono">{p.positionId}</span> <span>{displayTitle(p)}</span>
                 <span className={p.status === 'Filled' && p.incumbent ? 'sp-who' : 'sp-who vacant-text'}>{p.status === 'Filled' && p.incumbent ? p.incumbent : 'Vacant'}</span>
                 <span className="mute small"> {p.unitName}</span>
               </li>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Position } from '@/data/types'
 import { descendantIds, type Access } from '@/data/access'
 import { UNASSIGNED, reportState } from '@/data/reporting'
+import { displayTitle, hasCustomTitle } from '@/data/titles'
 import SupervisorPicker, { positionLabel } from './SupervisorPicker'
 
 interface Props {
@@ -13,11 +14,13 @@ interface Props {
   onSetIncumbent: (p: Position, name: string | null, email: string, employeeId: string) => Promise<void>
   /** Data administrators only. Pass null to make the position a top position, or UNASSIGNED to say no one is assigned yet. */
   onSetSupervisor?: (p: Position, supervisorId: string | null) => Promise<void>
+  /** Data administrators only. An empty title goes back to the OPM position title. */
+  onSetCustomTitle?: (p: Position, title: string) => Promise<void>
 }
 
 const daysSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 86400000)) : 0)
 
-export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor }: Props) {
+export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle }: Props) {
   const vac = p.status === 'Vacant'
   const reports = all.filter((x) => x.supervisorId === p.id).sort((a, b) => a.positionId.localeCompare(b.positionId))
   const sibs = p.supervisorId ? all.filter((x) => x.supervisorId === p.supervisorId).sort((a, b) => a.positionId.localeCompare(b.positionId)) : [p]
@@ -32,6 +35,17 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
   const [empId, setEmpId] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [titleText, setTitleText] = useState('')
+  const canEditTitle = access.isDA && !!onSetCustomTitle
+  async function saveTitle(text: string) {
+    if (!onSetCustomTitle) return
+    setBusy(true); setErr('')
+    try { await onSetCustomTitle(p, text); setEditingTitle(false) }
+    catch (e) { setErr(e instanceof Error ? e.message : 'The title could not be saved.') }
+    finally { setBusy(false) }
+  }
+  useEffect(() => { setEditingTitle(false); setTitleText(p.customTitle ?? '') }, [p.id, p.customTitle])
   const [editingSup, setEditingSup] = useState(false)
   const [supId, setSupId] = useState<string | null>(UNASSIGNED)
   const canEditSup = access.canEditReports && !!onSetSupervisor
@@ -67,7 +81,15 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
       <div className="dscroll">
         <span className={`pill ${vac ? 'vac' : 'fil'}`}>● {vac ? `Vacant${days ? ` · ${days} days` : ''}` : 'Filled'}</span>
         <div className="dt">
-          <h2>{p.title}</h2>
+          <h2>{displayTitle(p)}</h2>
+          {hasCustomTitle(p) && <div className="mute small">OPM position title: {p.title}</div>}
+          {canEditTitle && !editingTitle && <button className="btn small" onClick={() => { setErr(''); setTitleText(p.customTitle ?? ''); setEditingTitle(true) }}>{hasCustomTitle(p) ? 'Edit custom title' : 'Add custom title'}</button>}
+          {editingTitle && (
+            <div className="titleedit"><input autoFocus value={titleText} placeholder={p.title} maxLength={120} aria-label="Custom title" onChange={(e) => setTitleText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveTitle(titleText) }} />
+              <button className="btn small pri" disabled={busy} onClick={() => saveTitle(titleText)}>Save</button>
+              {hasCustomTitle(p) && <button className="btn small" disabled={busy} onClick={() => saveTitle('')}>Use OPM title</button>}
+              <button className="btn small" disabled={busy} onClick={() => setEditingTitle(false)}>Cancel</button>
+              <div className="mute small">Shown on the org chart and tables instead of the OPM title ({p.title}). It stays with the position when the person changes.</div></div>)}
           <div className={'nm' + (vac ? ' v' : '')}>{vac ? '— Position currently vacant —' : p.incumbent}</div>
           {!vac && p.incumbentEmail && <div className="mute small">{p.incumbentEmail}</div>}
           {!vac && <div className="mute small">{p.employeeId ? <>Employee Common Id <span className="mono">{p.employeeId}</span></> : <span className="noid">No Employee Common Id yet</span>}{p.currentGrade ? ` · current grade ${p.currentGrade}` : ''}</div>}
@@ -82,7 +104,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
             {p.series && <div><dt>Series</dt><dd>{p.series}</dd></div>}
             <div><dt>Employment type</dt><dd>{p.employmentType}</dd></div>
             <div><dt>Funding</dt><dd>{p.fundingStatus}</dd></div>
-            <div><dt>Reports to</dt><dd>{boss ? `${boss.positionId} · ${boss.title}` : unassigned ? <span className="noid">Unassigned</span> : 'None (top position)'}
+            <div><dt>Reports to</dt><dd>{boss ? `${boss.positionId} · ${displayTitle(boss)}` : unassigned ? <span className="noid">Unassigned</span> : 'None (top position)'}
               {canEditSup && !editingSup && <> <button className="btn" onClick={() => { setErr(''); setSupId(reportState(p)); setEditingSup(true) }}>Change</button></>}</dd></div>
           </dl>
         </div>
@@ -93,7 +115,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
               {reports.map((r) => (
                 <button key={r.id} className={`rep ${r.status === 'Vacant' ? 'vac' : 'fil'}`} onClick={() => onSelect(r.id)}>
                   <span className="b" />
-                  <span className="m"><div>{r.title}{r.unitName !== 'Area Office' ? ` · ${r.unitName}` : ''}</div><div>{r.status === 'Vacant' ? 'Vacant' : r.incumbent} · {r.payPlan}-{r.grade}</div></span>
+                  <span className="m"><div>{displayTitle(r)}{r.unitName !== 'Area Office' ? ` · ${r.unitName}` : ''}</div><div>{r.status === 'Vacant' ? 'Vacant' : r.incumbent} · {r.payPlan}-{r.grade}</div></span>
                   <span className="s">{r.status === 'Vacant' ? (daysSince(r.vacantSince) ? `${daysSince(r.vacantSince)} d` : 'Vacant') : ''}</span>
                 </button>
               ))}

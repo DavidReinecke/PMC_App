@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Detail, HiringAction } from '@/data/types'
-import { invalidSupervisors, setSupervisor } from '@/data/services'
+import { invalidSupervisors, setCustomTitle, setSupervisor } from '@/data/services'
+import { displayTitle, hasCustomTitle } from '@/data/titles'
 import { UNASSIGNED, isUnassigned, reportState } from '@/data/reporting'
 import { Tag, useAction, type Ctx } from '@/ui/kit'
 import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
@@ -17,6 +18,8 @@ export default function TableOfOrg(c: Props) {
   const [title, setTitle] = useState('All titles')
   const [rep, setRep] = useState<'All' | 'Unassigned' | 'Top'>(c.preset === 'unassigned' ? 'Unassigned' : 'All')
   useEffect(() => { if (c.preset === 'unassigned') { setRep('Unassigned'); c.onPresetUsed?.() } }, [c.preset]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [editingTitle, setEditingTitle] = useState<string | null>(null)   // position id whose custom title is being edited
+  const [titleDraft, setTitleDraft] = useState('')
   const [editing, setEditing] = useState<string | null>(null)     // position id whose Reports to is being changed
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [bulkKey, setBulkKey] = useState(0)
@@ -38,7 +41,7 @@ export default function TableOfOrg(c: Props) {
   // Titles that exist in the chosen unit, with how many positions carry each
   const titleOptions = useMemo(() => {
     const m = new Map<string, number>()
-    for (const p of positions) if (unit === 'All units' || p.unitName === unit) m.set(p.title, (m.get(p.title) ?? 0) + 1)
+    for (const p of positions) if (unit === 'All units' || p.unitName === unit) m.set(displayTitle(p), (m.get(displayTitle(p)) ?? 0) + 1)
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]))
   }, [positions, unit])
   const effTitle = title === 'All titles' || titleOptions.some(([t]) => t === title) ? title : 'All titles'
@@ -47,8 +50,8 @@ export default function TableOfOrg(c: Props) {
     return (status === 'All' || p.status === status) &&
       (rep === 'All' || (rep === 'Unassigned' ? isUnassigned(p) : !!p.isTop && !p.supervisorId)) &&
       (unit === 'All units' || p.unitName === unit) &&
-      (effTitle === 'All titles' || p.title === effTitle) &&
-      (!q || `${p.positionId} ${p.title} ${p.incumbent} ${p.employeeId ?? ''} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
+      (effTitle === 'All titles' || displayTitle(p) === effTitle) &&
+      (!q || `${p.positionId} ${p.title} ${p.customTitle ?? ''} ${p.incumbent} ${p.employeeId ?? ''} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.customTitle ?? ''} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
   }).sort((x, y) => x.positionId.localeCompare(y.positionId)), [positions, byId, detailers, q, status, unit, effTitle, rep])
   const unitNames = ['All units', ...Array.from(new Set([...units.map((u) => u.name), ...positions.map((p) => p.unitName)])).sort(compareUnits)]
 
@@ -71,9 +74,13 @@ export default function TableOfOrg(c: Props) {
     if (moved) await c.reload()
     if (ok) {
       const sup = supervisorId && supervisorId !== UNASSIGNED ? byId.get(supervisorId) : null
-      c.notify(moved ? `${moved} position${moved > 1 ? 's' : ''} now ${sup ? `report${moved > 1 ? '' : 's'} to ${sup.positionId} ${sup.title}` : supervisorId === UNASSIGNED ? 'unassigned (left off the org chart)' : 'at the top of the organization'}.` : 'No change.')
+      c.notify(moved ? `${moved} position${moved > 1 ? 's' : ''} now ${sup ? `report${moved > 1 ? '' : 's'} to ${sup.positionId} ${displayTitle(sup)}` : supervisorId === UNASSIGNED ? 'unassigned (left off the org chart)' : 'at the top of the organization'}.` : 'No change.')
       setEditing(null); setChecked(new Set()); setBulkKey((k) => k + 1)
     }
+  }
+  async function saveTitle(id: string, text: string) {
+    const pos = positions.find((x) => x.id === id)!
+    if (await a.run(() => setCustomTitle(c.provider, pos, text, c.roles))) { await c.reload(); c.notify(text.trim() && text.trim() !== pos.title ? `${pos.positionId} is now titled “${text.trim()}”.` : `${pos.positionId} shows its OPM title again.`); setEditingTitle(null) }
   }
   const checkedList = positions.filter((p) => checked.has(p.id))
   const bulkExclude = useMemo(() => { const s = new Set<string>(); for (const p of checkedList) for (const id of invalidSupervisors(p, positions)) s.add(id); return s }, [checkedList, positions]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -112,14 +119,29 @@ export default function TableOfOrg(c: Props) {
                 <tr key={p.id} className={selectedId === p.id ? 'sel' : ''} onClick={() => onSelect(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onSelect(p.id) }}>
                   {canEdit && <td className="chk" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${p.positionId}`} checked={checked.has(p.id)} onChange={() => toggle(p.id)} /></td>}
                   <td className="mono">{p.positionId}</td>
-                  <td>{p.title}</td>
+                  <td onClick={(e) => { if (editingTitle === p.id) e.stopPropagation() }}>
+                    {editingTitle === p.id ? (
+                      <div className="titleedit">
+                        <input autoFocus value={titleDraft} placeholder={p.title} aria-label={`Custom title for ${p.positionId}`} maxLength={120}
+                          onChange={(e) => setTitleDraft(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') saveTitle(p.id, titleDraft); else if (e.key === 'Escape') { e.stopPropagation(); setEditingTitle(null) } }} />
+                        <button className="btn small pri" disabled={a.busy} onClick={() => saveTitle(p.id, titleDraft)}>Save</button>
+                        {hasCustomTitle(p) && <button className="btn small" disabled={a.busy} onClick={() => saveTitle(p.id, '')}>Use OPM title</button>}
+                        <button className="btn small" disabled={a.busy} onClick={() => setEditingTitle(null)}>Cancel</button>
+                        <span className="eid">OPM title: {p.title}</span>
+                      </div>
+                    ) : (
+                      <>{displayTitle(p)}{hasCustomTitle(p) && <span className="eid">OPM title: {p.title}</span>}
+                        {access.isDA && <button className="btn small linkish" disabled={a.busy} onClick={(e) => { e.stopPropagation(); setTitleDraft(p.customTitle ?? ''); setEditingTitle(p.id) }}>{hasCustomTitle(p) ? 'Edit title' : 'Custom title'}</button>}</>
+                    )}
+                  </td>
                   <td>{p.status === 'Filled' ? <>{p.incumbent}<span className={'eid' + (p.employeeId ? '' : ' none')}>{p.employeeId ? `ID ${p.employeeId}` : 'No Employee Common Id'}</span></> : <><span className="vacant-text">Vacant</span>{detailers.get(p.id) ? <span className="detailer"> - Detailer {detailers.get(p.id)!.join(', ')}</span> : p.previousIncumbent ? <span className="vacant-text"> · was {p.previousIncumbent}</span> : null}</>}</td>
                   <td className="reports" onClick={(e) => { if (editing === p.id) e.stopPropagation() }}>
                     {editing === p.id ? (
                       <SupervisorPicker autoFocus positions={positions} exclude={invalidSupervisors(p, positions)} onPick={(id) => move([p.id], id)} onCancel={() => { if (!a.busy) setEditing(null) }} />
                     ) : (
                       <div className="repline">
-                        <span>{boss ? <>{boss.positionId} · {boss.title}<div className="mute small">{boss.status === 'Filled' ? boss.incumbent : 'Vacant'}</div></> : p.isTop ? <span className="mute">— Top position —</span> : <Tag tone="warn">Unassigned</Tag>}</span>
+                        <span>{boss ? <>{boss.positionId} · {displayTitle(boss)}<div className="mute small">{boss.status === 'Filled' ? boss.incumbent : 'Vacant'}</div></> : p.isTop ? <span className="mute">— Top position —</span> : <Tag tone="warn">Unassigned</Tag>}</span>
                         {canEdit && <button className="btn small" disabled={a.busy} onClick={(e) => { e.stopPropagation(); setEditing(p.id) }}>Change</button>}
                       </div>
                     )}

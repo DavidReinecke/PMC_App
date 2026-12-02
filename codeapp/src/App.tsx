@@ -18,7 +18,7 @@ import Incumbents from './screens/Incumbents'
 import Vacancies from './screens/Vacancies'
 import Labor from './screens/Labor'
 import Roles from './screens/Roles'
-import { applyIncumbent, setSupervisor } from './data/services'
+import { applyIncumbent, setCustomTitle, setSupervisor } from './data/services'
 import type { Ctx } from './ui/kit'
 
 type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roster' | 'roles'
@@ -137,6 +137,12 @@ export default function App() {
     setTimeout(() => setNotice(''), 5000)
   }
 
+  async function changeTitle(p: Position, title: string) {
+    await setCustomTitle(provider, p, title, roles)
+    await load()
+    notify(title.trim() && title.trim() !== p.title ? `${p.positionId} is now titled “${title.trim()}”.` : `${p.positionId} shows its OPM title again.`)
+  }
+
   async function changeSupervisor(p: Position, supervisorId: string | null) {
     await setSupervisor(provider, p, supervisorId, positions)
     await load()
@@ -211,7 +217,7 @@ export default function App() {
           {tab === 'roster' && access.isDA && <RosterImport {...ctx} />}
         </section>
         {showDrawer && selected && (
-          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetSupervisor={changeSupervisor} />
+          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} />
         )}
       </main>
       <LoadingOverlay />

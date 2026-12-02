@@ -83,20 +83,30 @@ export async function setSupervisor(p: DataProvider, pos: Position, target: stri
   return p.updatePosition(pos.id, reportPatch(target, !!pos.isTop))
 }
 
+/** Give a position a custom title, shown instead of its OPM title. An empty title goes back to the OPM title. */
+export async function setCustomTitle(p: DataProvider, pos: Position, title: string, roles: { role: RoleName }[]): Promise<Position> {
+  need(roles.some((r) => r.role === 'Data administrator'), 'Only a data administrator can change a position’s title.')
+  const t = title.trim()
+  need(t.length <= 120, 'Keep the title to 120 characters or fewer.')
+  const next = t === pos.title ? '' : t
+  if (next === (pos.customTitle?.trim() ?? '')) return pos
+  return p.updatePosition(pos.id, { customTitle: next })
+}
+
 // ---------- PMC requests ----------
 export interface RequestDraft {
-  type: PositionRequest['type']; positionId: string | null; unitId: string | null; proposedTitle: string; priority: Priority
+  type: PositionRequest['type']; positionId: string | null; unitId: string | null; proposedTitle: string; reportsToId: string | null; priority: Priority
   payPlan: PayPlan; grade: number; employmentType: PositionRequest['employmentType']; justification: string; fundingSource: string
 }
 export function validateRequest(d: RequestDraft) {
   if (d.type === 'Advertise vacancy') need(d.positionId, 'Choose the vacant position.')
-  else { need(d.unitId, 'Choose a unit.'); need(d.proposedTitle.trim(), 'Enter a proposed title.') }
+  else { need(d.unitId, 'Choose a unit.'); need(d.proposedTitle.trim(), 'Enter a proposed title.'); need(d.reportsToId, 'Choose who the new position will report to.') }
   need(d.justification.trim(), 'Enter a justification.')
   need(d.fundingSource.trim(), 'Enter a funding source.')
 }
 export async function submitRequest(p: DataProvider, areaId: string, d: RequestDraft, actor: Actor, existing?: PositionRequest) {
   validateRequest(d)
-  const body = { ...d, areaId, proposedTitle: d.proposedTitle.trim(), justification: d.justification.trim(), fundingSource: d.fundingSource.trim() }
+  const body = { ...d, reportsToId: d.type === 'Add position' ? d.reportsToId : null, areaId, proposedTitle: d.proposedTitle.trim(), justification: d.justification.trim(), fundingSource: d.fundingSource.trim() }
   if (existing) {
     need(existing.status === 'Returned' || existing.status === 'Submitted', 'Only a returned or submitted request can be edited.')
     return p.updateRequest(existing.id, { ...body, status: 'Submitted', requestDate: today(), decidedBy: '', decidedOn: null, pmcComment: '' })
@@ -123,10 +133,12 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
   let positionId = r.positionId
   if (r.type === 'Add position') {
     const unit = (await p.listUnits(r.areaId)).find((u) => u.id === r.unitId)
+    // The requestor said who the new position reports to. If that position no longer exists it is left unassigned.
+    const boss = r.reportsToId ? (await p.listPositions(r.areaId)).find((x) => x.id === r.reportsToId) : undefined
     const created = await p.createPosition({
       positionId: `P-${Date.now().toString().slice(-6)}`, title: r.proposedTitle, areaId: r.areaId, unitId: r.unitId ?? '', unitName: unit?.name ?? '',
       payPlan: r.payPlan, grade: r.grade, series: '', employmentType: r.employmentType, status: 'Vacant', incumbent: '', incumbentEmail: '',
-      previousIncumbent: '', supervisorId: null, fundingStatus: 'Pending', vacantSince: today(),
+      previousIncumbent: '', supervisorId: boss?.id ?? null, fundingStatus: 'Pending', vacantSince: today(),
     })
     positionId = created.id
   }

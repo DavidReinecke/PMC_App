@@ -3,11 +3,12 @@ import { PRIORITIES, type PayPlan, type EmploymentType, type Priority, type Posi
 import { approvesGrade, approverRoleFor } from '@/data/access'
 import { clearRequest, commentRequest, isRequestOwner, reassignRequest, returnRequest, setBackup, submitRequest, withdrawRequest, type RequestDraft } from '@/data/services'
 import PersonPicker, { type PersonOpt } from '@/components/PersonPicker'
+import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
 import { Field, Modal, PriorityTag, Stat, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 const STATUS_LABEL: Record<string, string> = { Cleared: 'Approved' }
 const STATUS_TONE = { Submitted: 'info', Cleared: 'ok', Returned: 'warn', Withdrawn: 'mute' } as const
-const blank: RequestDraft = { type: 'Advertise vacancy', positionId: null, unitId: null, proposedTitle: '', priority: 'Medium', payPlan: 'GS', grade: 11, employmentType: 'Full time', justification: '', fundingSource: '' }
+const blank: RequestDraft = { type: 'Advertise vacancy', positionId: null, unitId: null, proposedTitle: '', reportsToId: null, priority: 'Medium', payPlan: 'GS', grade: 11, employmentType: 'Full time', justification: '', fundingSource: '' }
 
 export default function PmcRequests(c: Ctx) {
   const { data: rows, reload } = useLoad(() => c.provider.listRequests(c.areaId), [c.areaId], [] as PositionRequest[])
@@ -49,7 +50,7 @@ export default function PmcRequests(c: Ctx) {
           </tbody>
         </table>
       </div>
-      {sel && <Detail c={c} r={sel} mine={mine(sel)} posName={posName} onClose={() => setSel(null)} onDone={done} onEdit={() => { setForm({ existing: sel, draft: { type: sel.type, positionId: sel.positionId, unitId: sel.unitId, proposedTitle: sel.proposedTitle, priority: sel.priority, payPlan: sel.payPlan, grade: sel.grade, employmentType: sel.employmentType, justification: sel.justification, fundingSource: sel.fundingSource } }); setSel(null) }} />}
+      {sel && <Detail c={c} r={sel} mine={mine(sel)} posName={posName} onClose={() => setSel(null)} onDone={done} onEdit={() => { setForm({ existing: sel, draft: { type: sel.type, positionId: sel.positionId, unitId: sel.unitId, proposedTitle: sel.proposedTitle, reportsToId: sel.reportsToId ?? null, priority: sel.priority, payPlan: sel.payPlan, grade: sel.grade, employmentType: sel.employmentType, justification: sel.justification, fundingSource: sel.fundingSource } }); setSel(null) }} />}
       {form && <RequestForm c={c} init={form.draft} existing={form.existing} onClose={() => setForm(null)} onDone={done} />}
     </div>
   )
@@ -78,6 +79,7 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
         <div><dt>Requested by</dt><dd>{r.requestedBy}<div className="mute small">{r.requestedByEmail}</div></dd></div>
         <div><dt>{r.type === 'Add position' ? 'Proposed title' : 'Position'}</dt><dd>{r.type === 'Add position' ? r.proposedTitle : posName(r.positionId)}</dd></div>
         {r.type === 'Add position' && <div><dt>Unit</dt><dd>{c.units.find((u) => u.id === r.unitId)?.name ?? '—'}</dd></div>}
+        {r.type === 'Add position' && <div><dt>Will report to</dt><dd>{r.reportsToId ? posName(r.reportsToId) : <span className="noid">not given</span>}</dd></div>}
         <div><dt>Requested priority</dt><dd><PriorityTag approved={null} requested={r.priority} plain /></dd></div>
         <div><dt>Grade</dt><dd>{r.payPlan}-{r.grade}</dd></div>
         <div><dt>Employment type</dt><dd>{r.employmentType}</dd></div>
@@ -156,6 +158,12 @@ function RequestForm({ c, init, existing, onClose, onDone }: { c: Ctx; init: Req
           : <>
               <Field label="Unit"><select value={d.unitId ?? ''} onChange={(e) => set('unitId', e.target.value || null)}><option value="">Choose…</option>{c.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
               <Field label="Proposed title" wide><input value={d.proposedTitle} onChange={(e) => set('proposedTitle', e.target.value)} /></Field>
+              <Field label="Who will this position report to?" wide>
+                <div>
+                  <div className="selbox">{d.reportsToId ? (() => { const x = c.positions.find((y) => y.id === d.reportsToId); return x ? positionLabel(x) : '—' })() : <span className="noid">Not chosen</span>}</div>
+                  <SupervisorPicker positions={c.positions} exclude={new Set()} allowTop={false} allowUnassigned={false} onPick={(id) => set('reportsToId', id)} />
+                </div>
+              </Field>
             </>}
         <Field label="Pay plan"><select value={d.payPlan} onChange={(e) => set('payPlan', e.target.value as PayPlan)}><option>GS</option><option>GW</option><option>WG</option></select></Field>
         <Field label="Full performance grade"><input type="number" min={1} max={15} value={d.grade} onChange={(e) => set('grade', Number(e.target.value))} /></Field>

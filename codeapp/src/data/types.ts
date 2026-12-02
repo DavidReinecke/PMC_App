@@ -23,6 +23,7 @@ export interface Position {
   incumbentEmail: string
   previousIncumbent: string
   supervisorId: string | null   // Position.id of the supervisor position. With no supervisor the position is a top position only when isTop is true, otherwise it is unassigned.
+  customTitle?: string          // Shown instead of the OPM position title (title) when set. Belongs to the position. Needs a new column on Positions.
   isTop?: boolean               // Marked as a top position (reports to no one). Needs a new column on Positions.
   fundingStatus: FundingStatus
   vacantSince: string | null    // ISO date. Needs a new column on Positions.
@@ -78,6 +79,7 @@ export interface PositionRequest {
   priority: Priority; justification: string; fundingSource: string; requestedBy: string; requestedByEmail: string; requestDate: string
   status: RequestStatus; decidedBy: string; decidedOn: string | null; pmcComment: string
   backupName?: string; backupEmail?: string   // covers for the requestor. Needs two new text columns in Dataverse.
+  reportsToId?: string | null   // Add position requests: the Position.id the new position will report to. Needs a new text column in Dataverse.
 }
 
 export type UpdateType = 'Fill' | 'Change incumbent' | 'Vacate'
