@@ -1,3 +1,4 @@
+import { orgLabel } from './orgCodes'
 import type { EmploymentType, PayPlan, Position, Unit } from './types'
 import { invalidSupervisors, need, normId, today, type Actor } from './services'
 import type { DataProvider } from './provider'
@@ -60,7 +61,7 @@ export function parseRoster(rows: unknown[][], prefixes: string[]): ParsedRoster
 }
 
 // ---------------------------------------------------------------- planning
-export interface Change { field: 'Name' | 'Email' | 'Grade'; from: string; to: string }
+export interface Change { field: 'Name' | 'Email' | 'Grade' | 'Org code'; from: string; to: string }
 export interface PlanUpdate { position: Position; person: RosterPerson; changes: Change[] }
 export interface PlanMatch { position: Position; person: RosterPerson | null; how: 'email' | 'name' | null }
 export interface PlanNew { person: RosterPerson; suggestedUnitId: string }
@@ -97,6 +98,7 @@ export function planImport(roster: RosterPerson[], positions: Position[], units:
     // The id matches, so the roster email replaces the one on the TO
     if (person.email && pos.incumbentEmail.toLowerCase() !== person.email) changes.push({ field: 'Email', from: pos.incumbentEmail, to: person.email })
     if (person.grade && (pos.currentGrade ?? '') !== person.grade) changes.push({ field: 'Grade', from: pos.currentGrade || 'not recorded', to: person.grade })
+    if (person.orgCode && (pos.orgCode ?? '') !== person.orgCode) changes.push({ field: 'Org code', from: pos.orgCode ? orgLabel(pos.orgCode) : 'not set', to: orgLabel(person.orgCode) })
     if (changes.length) plan.updates.push({ position: pos, person, changes }); else plan.unchanged++
   }
   // Filled positions with no Employee Common Id yet: look for the person by work email, then by name

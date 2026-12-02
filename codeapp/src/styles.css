@@ -57,7 +57,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, tr:focus-visibl
 .world.anim { transition: transform .35s cubic-bezier(.2,.7,.2,1); }
 svg.links { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 svg.links path { fill: none; stroke: var(--link); stroke-width: 1.5; } svg.links path.on { stroke: var(--sel); stroke-width: 2.5; }
-.node { position: absolute; width: 250px; height: 96px; display: flex; border-radius: 8px; overflow: hidden; background: var(--card); border: 1px solid var(--line); text-align: left; padding: 0; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+.node { position: absolute; width: 220px; height: 92px; display: flex; border-radius: 8px; overflow: hidden; background: var(--card); border: 1px solid var(--line); text-align: left; padding: 0; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
 .node.vac { background: var(--vac-bg); border-color: color-mix(in srgb, var(--vac-bar) 55%, var(--line)); }
 .node.fil { background: var(--fill-bg); border-color: color-mix(in srgb, var(--fill-bar) 45%, var(--line)); }
 .node.sel { border-color: var(--sel); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sel) 35%, transparent), var(--shadow); }

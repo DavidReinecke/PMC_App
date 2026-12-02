@@ -199,3 +199,5 @@ All new columns are created by `tools/add-columns.txt`: Positions `Custom title`
 - The org chart dropdown has **Units** and **Org codes and sub units**. Picking an org shows every position in it and in the orgs under it.
 - The chart is strictly top down: every reporting level is one tier, shaded and labeled, and a supervisor's direct reports always sit in one row.
 - Dataverse needs the `wfp_orgcode` column on Position. `tools/add-columns.txt` adds it.
+- Roster import lists an **Org code** change for anyone whose roster Org differs from the position's saved code (including positions with none), so it is applied with the other updates.
+- To keep the chart narrow, a supervisor with more than five leaf reports (no reports of their own) gets them in a three-column grid, one tier per grid row. Everyone else stays in one row per tier.
