@@ -1,5 +1,5 @@
 <#
-  Workforce Planner: add the six new columns to Dataverse (no solution import needed).
+  Workforce Planner: add the new columns to Dataverse (no solution import needed).
 
   Run it from the Visual Studio Code terminal with this one line:
     & ([scriptblock]::Create((Get-Content -LiteralPath "$env:USERPROFILE\Downloads\add-columns.txt" -Raw)))
@@ -35,6 +35,8 @@ $Columns = @(
   @('wfp_position',        'wfp_currentgrade',     'Current grade',      20,  'The incumbent own pay plan and grade from the roster, for example GS-12'),
   @('wfp_unit',            'wfp_rosterorgcodes',   'Roster org codes',   400, 'Org codes from the weekly roster that belong to this unit, separated by spaces'),
   @('wfp_position',        'wfp_istop',            'Top position',       'bool', 'Yes for the top of the organization. A position with no supervisor that is not a top position is unassigned and is left off the org chart'),
+  @('wfp_hiringaction',    'wfp_dutylocation',     'Duty location',      120, 'Where the selectee will work, given by the requestor with the selection'),
+  @('wfp_hiringaction',    'wfp_incentives',       'Hiring incentives promised', 1000, 'Incentives promised to the selectee, for approval. None when there are none'),
   @('wfp_positionrequest', 'wfp_backupname',       'Backup name',        120, 'Covers for the requestor'),
   @('wfp_positionrequest', 'wfp_backupemail',      'Backup email',       160, 'Sign-in email of the backup')
 )

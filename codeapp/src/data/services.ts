@@ -210,10 +210,14 @@ export function finalApprover(_plan: PayPlan, grade: number): ApproverGroup {
   return approverRoleFor(grade) as ApproverGroup
 }
 
-export async function submitSelection(p: DataProvider, h: HiringAction, pos: Position, candidate: string, gradeText: string, actor: Actor, roles: { role: RoleName }[]) {
+/** The stages a requestor can submit a selection from. */
+export const SELECTION_STAGES: Stage[] = ['Certificate issued', 'Interviews']
+export async function submitSelection(p: DataProvider, h: HiringAction, pos: Position, candidate: string, gradeText: string, dutyLocation: string, incentives: string, actor: Actor, roles: { role: RoleName }[]) {
   await needOwner(p, h, actor, roles)
-  need(h.stage === 'Interviews', 'Selections are submitted from the Interviews stage.')
+  need(SELECTION_STAGES.includes(h.stage), 'Selections are submitted once the certificate is issued or during interviews.')
   need(candidate.trim(), 'Enter the selected candidate.')
+  need(dutyLocation.trim(), 'Enter the duty location.')
+  need(incentives.trim(), 'Say which hiring incentives were promised, or choose that none were.')
   need(/^(GS|GW|WG)-\d{1,2}(\s+Step\s+\d{1,2})?$/i.test(gradeText.trim()), 'Enter the grade like “GS-12 Step 3”.')
   const { plan, grade } = parseGrade(gradeText, pos)
   const prior = (await p.listSteps(h.areaId)).filter((s) => s.actionId === h.id)
@@ -225,8 +229,8 @@ export async function submitSelection(p: DataProvider, h: HiringAction, pos: Pos
     decision: i === 0 ? 'Pending' : 'Waiting', decidedBy: '', decidedOn: null, comment: '', round,
     supervisorEmail: requestorEmail, positionText: pos.title,
   })))
-  const updated = await p.updateHiringAction(h.id, { stage: 'Selection approval', candidate: candidate.trim(), proposedGrade: gradeText.trim() })
-  await log(p, h.areaId, 'Selection routed', `${h.actionId}: ${candidate.trim()} routed for approval (round ${round})`, actor.name)
+  const updated = await p.updateHiringAction(h.id, { stage: 'Selection approval', candidate: candidate.trim(), proposedGrade: gradeText.trim(), dutyLocation: dutyLocation.trim(), incentives: incentives.trim() })
+  await log(p, h.areaId, 'Selection routed', `${h.actionId}: ${candidate.trim()} routed for approval (round ${round}). Duty location: ${dutyLocation.trim()}. Incentives: ${incentives.trim()}`, actor.name)
   return updated
 }
 

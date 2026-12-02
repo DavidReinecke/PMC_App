@@ -129,7 +129,7 @@ With more than one area listed, chiefs and data administrators get an area picke
   3. **On the roster but not on the TO**: for each person, first choose an existing position: a vacant one, or a filled one that only lacks an Employee Common Id (the person replaces the name on it). Or add a new position (title, unit, pay plan and grade, employment type). Or choose "Don't add" for someone listed by mistake. All but "Don't add" need a reports-to. Unfinished and ignored people show up again in the next import. The unit for each roster Org is suggested from a saved Org code, then from the Org description, and the match is saved on the unit when "Remember" is ticked.
   4. **On the TO but not on the roster**: tick "Remove incumbent" for the ones who left, which removes the person and shows the position as vacant. Nothing is vacated automatically. "Tick all" and "Clear all" are provided. People on the TO without an id who have no roster match (section 2) get the same choice on their own row. A position you are vacating can also be given to a person from section 3 in the same import.
   Every position row shows its Type (Full time, Career seasonal or Seasonal). Roster people show the roster tenure (Permanent, Temporary, Term) and supervisory status.
-- **New Dataverse columns:** Positions: `Employee Common Id` (`wfp_employeecommonid`, text) , `Current grade` (`wfp_currentgrade`, text) and `Top position` (`wfp_istop`, Yes/No, default No). Units: `Roster org codes` (`wfp_rosterorgcodes`, text, length 400; holds Org codes separated by spaces). Position Requests: `Backup name` (`wfp_backupname`, text) and `Backup email` (`wfp_backupemail`, text). Easiest: run `tools/add-columns.txt` (Web API script, safe to repeat). Or import `dataverse/WorkforcePlanner_RosterColumns_1.0.0.27.zip` (source in `tools/gen`, rebuilt with `ONLY=... VERSION=1.0.0.27 python3 gen_xml.py` then `python3 pack.py`), or add the six columns by hand.
+- **New Dataverse columns:** Positions: `Employee Common Id` (`wfp_employeecommonid`, text) , `Current grade` (`wfp_currentgrade`, text) and `Top position` (`wfp_istop`, Yes/No, default No). Units: `Roster org codes` (`wfp_rosterorgcodes`, text, length 400; holds Org codes separated by spaces). Position Requests: `Backup name` (`wfp_backupname`, text) and `Backup email` (`wfp_backupemail`, text). Easiest: run `tools/add-columns.txt` (Web API script, safe to repeat). Or import `dataverse/WorkforcePlanner_RosterColumns_1.0.0.28.zip` (source in `tools/gen`, rebuilt with `ONLY=... VERSION=1.0.0.28 python3 gen_xml.py` then `python3 pack.py`), or add the six columns by hand.
 - The app now depends on `read-excel-file`. The updater runs `npm install` when `package.json` changes.
 
 ## Acting as a role
@@ -160,3 +160,16 @@ A position can report to another position, be marked a **Top position** (reports
 - **Roster import:** choosing who a new roster person reports to is optional. Leaving it blank keeps them Unassigned.
 - **After updating:** existing positions with no supervisor become Unassigned because the app cannot tell them from real top positions. Mark the true top (for example the Area Fire Chief) as Top position once. The Unassigned filter shows what to fix.
 - **Dataverse:** needs the `Top position` (`wfp_istop`) Yes/No column on Positions. Before it exists, Unassigned still works, but a Top position cannot be saved.
+
+
+## Requestors making a selection
+
+In **Vacancies & Hiring**, a requestor (or their backup) opens their hiring action and uses the **Make your selection** panel at the top. It is available once the stage is Certificate issued or Interviews (earlier stages show a hint and the Stage control). Routing for approval requires:
+
+- the selected candidate and grade and step,
+- the **duty location** (city, state; earlier locations are suggested), and
+- **hiring incentives promised**: choose "None promised", or "Yes, list them" and describe everything promised (relocation, recruitment or retention incentive, student loan repayment, a pay setting above Step 1, and so on). Approvers approve only what is listed.
+
+Approvers see the duty location and incentives at the top of each selection under PMC, Selection approvals. The action's stage bar shows where it is in the process. The list has a **My requests** switch (the default for requestors who own something), a Requestor column, a "Your selection" tag, and a banner when one of your actions is ready.
+
+New Dataverse columns on Hiring Actions (both single line of text): `Duty location` (`wfp_dutylocation`, 120) and `Hiring incentives promised` (`wfp_incentives`, 1000). They are included in `tools/add-columns.txt` and `dataverse/WorkforcePlanner_RosterColumns_1.0.0.28.zip`. A selection cannot be routed until they exist.

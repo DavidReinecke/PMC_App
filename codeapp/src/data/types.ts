@@ -52,6 +52,8 @@ export interface HiringAction {
   requestedPriority: Priority | null   // rated by the requestor
   approvedPriority: Priority | null    // rated by PMC, a chief or a data administrator
   priorityBy: string
+  dutyLocation?: string   // where the selectee will work, given with the selection. Needs a new column on Hiring Actions.
+  incentives?: string     // hiring incentives promised to the selectee, for approval. "None" when there are none. Needs a new column.
 }
 
 export type ApproverGroup = 'Supervisor' | 'Budget' | 'GW11+ approver' | 'GS/GW 10- approver'

@@ -45,7 +45,8 @@ function Card({ c, h, steps, decidable, onChanged }: { c: Ctx; h: HiringAction; 
   return (
     <section className="card">
       <div className="ch">
-        <div><h2>{p?.title} <span className="mute">· {p?.unitName}</span></h2><div className="mute">{h.actionId} · {h.candidate} · {h.proposedGrade} · round {latest}</div></div>
+        <div><h2>{p?.title} <span className="mute">· {p?.unitName}</span></h2><div className="mute">{h.actionId} · {h.candidate} · {h.proposedGrade} · round {latest}</div>
+          <div className="selfacts"><div><b>Duty location:</b> {h.dutyLocation || <span className="noid">not given</span>}</div><div><b>Hiring incentives promised:</b> {h.incentives && h.incentives !== 'None' ? h.incentives : h.incentives === 'None' ? 'None' : <span className="noid">not given</span>}</div></div></div>
         <Tag tone={h.stage === 'Selection approved' ? 'ok' : h.stage === 'Interviews' ? 'bad' : 'warn'}>{h.stage === 'Interviews' ? 'Returned to hiring' : h.stage}</Tag>
       </div>
       <ol className="steps">

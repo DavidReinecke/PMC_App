@@ -8,7 +8,7 @@ export const HIRING: HiringAction[] = [
   { id: 'HA-0001', actionId: 'HA-0001', positionId: 'P-0007', areaId: A, stage: 'Cleared to advertise', candidate: '', proposedGrade: '', entryOnDuty: null, requestedPriority: 'High', approvedPriority: 'High', priorityBy: 'Riley Quinn' },
   { id: 'HA-0002', actionId: 'HA-0002', positionId: 'P-0010', areaId: A, stage: 'Announced', candidate: '', proposedGrade: '', entryOnDuty: null, requestedPriority: 'Medium', approvedPriority: 'High', priorityBy: 'Riley Quinn' },
   { id: 'HA-0003', actionId: 'HA-0003', positionId: 'P-0008', areaId: A, stage: 'Interviews', candidate: '', proposedGrade: '', entryOnDuty: null, requestedPriority: 'Critical', approvedPriority: 'Critical', priorityBy: 'Riley Quinn' },
-  { id: 'HA-0004', actionId: 'HA-0004', positionId: 'P-0009', areaId: A, stage: 'Selection approval', candidate: 'Jamie Foster', proposedGrade: 'GS-13 Step 2', entryOnDuty: null, requestedPriority: 'Medium', approvedPriority: 'Medium', priorityBy: 'Riley Quinn' },
+  { id: 'HA-0004', actionId: 'HA-0004', positionId: 'P-0009', areaId: A, stage: 'Selection approval', candidate: 'Jamie Foster', proposedGrade: 'GS-13 Step 2', dutyLocation: 'Billings, MT', incentives: 'Relocation incentive, 10% of base pay, 12 month service agreement', entryOnDuty: null, requestedPriority: 'Medium', approvedPriority: 'Medium', priorityBy: 'Riley Quinn' },
   { id: 'HA-0005', actionId: 'HA-0005', positionId: 'P-0015', areaId: A, stage: 'Offer', candidate: 'Avery Lindqvist', proposedGrade: 'GS-13 Step 1', entryOnDuty: day(21), requestedPriority: 'Low', approvedPriority: null, priorityBy: '' },
 ]
 

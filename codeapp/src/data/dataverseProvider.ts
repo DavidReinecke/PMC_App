@@ -50,7 +50,7 @@ interface Svc {
   delete(id: string): Promise<{ success: boolean; error?: unknown }>
 }
 
-const NEW_COLUMN = /wfp_(employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop)/i
+const NEW_COLUMN = /wfp_(employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives)/i
 function fail(what: string, error: unknown): never {
   const msg = error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error ?? 'unknown error')
   const hint = NEW_COLUMN.test(msg) ? ' A new Dataverse column is missing. Add it as described in docs/CodeApp.md, then try again.' : ''
@@ -164,7 +164,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
   // ---- hiring
   const mapHA = (r: Row): HiringAction => ({
     id: r.wfp_hiringactionid, actionId: str(r.wfp_name), positionId: str(r._wfp_position_value), areaId: area(r),
-    stage: STAGE.toLabel(r.wfp_stage) ?? 'Draft', candidate: str(r.wfp_candidate), proposedGrade: str(r.wfp_proposedgrade),
+    stage: STAGE.toLabel(r.wfp_stage) ?? 'Draft', candidate: str(r.wfp_candidate), proposedGrade: str(r.wfp_proposedgrade), dutyLocation: str(r.wfp_dutylocation), incentives: str(r.wfp_incentives),
     entryOnDuty: date(r.wfp_entryonduty),
     requestedPriority: PRIORITY.toLabel(r.wfp_requestedpriority) ?? null, approvedPriority: PRIORITY.toLabel(r.wfp_approvedpriority) ?? null,
     priorityBy: str(r.wfp_priorityby),
@@ -177,6 +177,8 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     if (has(a, 'stage')) o.wfp_stage = STAGE.toNum[a.stage!]
     if (has(a, 'candidate')) o.wfp_candidate = a.candidate
     if (has(a, 'proposedGrade')) o.wfp_proposedgrade = a.proposedGrade
+    if (has(a, 'dutyLocation')) o.wfp_dutylocation = a.dutyLocation
+    if (has(a, 'incentives')) o.wfp_incentives = a.incentives
     if (has(a, 'entryOnDuty')) o.wfp_entryonduty = a.entryOnDuty ?? null
     if (has(a, 'requestedPriority')) o.wfp_requestedpriority = a.requestedPriority ? PRIORITY.toNum[a.requestedPriority] : null
     if (has(a, 'approvedPriority')) o.wfp_approvedpriority = a.approvedPriority ? PRIORITY.toNum[a.approvedPriority] : null
