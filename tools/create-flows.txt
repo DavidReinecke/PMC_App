@@ -1,0 +1,271 @@
+<#
+  Workforce Planner: create the two approver notification flows in Dataverse (no browser clicking, no solution import).
+
+  Run it from the Visual Studio Code terminal with this one line:
+    & ([scriptblock]::Create((Get-Content -LiteralPath "$env:USERPROFILE\Downloads\create-flows.txt" -Raw)))
+
+  Add -Check to only look (nothing is created or changed):
+    & ([scriptblock]::Create((Get-Content -LiteralPath "$env:USERPROFILE\Downloads\create-flows.txt" -Raw))) -Check
+
+  What it creates, inside the WorkforcePlanner solution:
+    1. WFP - Selection waiting on approver   (emails whoever's turn it is at each selection approval step)
+    2. WFP - PMC request submitted           (emails the PMC members when a request is submitted)
+    plus two connection references (Dataverse and Office 365 Outlook) that the flows use.
+  The flows are created TURNED OFF. You open each one once, pick your connections, and turn it on
+  (the script prints exactly what to click). Safe to run again: it updates the flows it made before.
+  TLS verification stays on. The token is kept in memory only and is never printed or saved.
+#>
+param(
+  [switch]$Check,
+  [string]$AppUrl = '',        # the web link of the app; the script asks for it when you leave it out
+  [string]$Token = '',
+  [switch]$DeviceCode,
+  [string]$ClientId = '51f81489-12ee-4a9e-aaae-a2591f45987d'
+)
+
+# ---------------------------------------------------------------- settings
+$OrgUrl       = 'https://org846a5aa9.crm9.dynamics.com'
+$SolutionName = 'WorkforcePlanner'
+$ApiBase      = "$OrgUrl/api/data/v9.2"
+$ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
+function Ok($m)   { Write-Host "   $m" -ForegroundColor Green }
+function Note($m) { Write-Host "   $m" -ForegroundColor Yellow }
+function Fail($m) { Write-Host "`nStopped: $m" -ForegroundColor Red; throw $m }
+
+# ---------------------------------------------------------------- 1. sign in
+function Get-TokenFromAzCli {
+  $az = Get-Command az -ErrorAction SilentlyContinue
+  if (-not $az) { return $null }
+  try {
+    $t = & az account get-access-token --resource $OrgUrl --query accessToken -o tsv 2>$null
+    if ($LASTEXITCODE -eq 0 -and $t) { return ($t | Out-String).Trim() }
+  } catch {}
+  return $null
+}
+function Get-TokenFromAzModule {
+  if (-not (Get-Command Get-AzAccessToken -ErrorAction SilentlyContinue)) { return $null }
+  try {
+    $r = Get-AzAccessToken -ResourceUrl $OrgUrl -ErrorAction Stop
+    $t = $r.Token
+    if ($t -is [System.Security.SecureString]) {
+      $t = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($t))
+    }
+    if ($t) { return $t }
+  } catch {}
+  return $null
+}
+function Get-TokenByDeviceCode {
+  $scope = "$OrgUrl/.default offline_access"
+  $dc = Invoke-RestMethod -Method Post -Uri 'https://login.microsoftonline.com/organizations/oauth2/v2.0/devicecode' `
+        -Body @{ client_id = $ClientId; scope = $scope }
+  Write-Host ""
+  Write-Host "   $($dc.message)" -ForegroundColor Yellow
+  Write-Host ""
+  $deadline = (Get-Date).AddSeconds([int]$dc.expires_in)
+  $every = [Math]::Max([int]$dc.interval, 3)
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds $every
+    try {
+      $r = Invoke-RestMethod -Method Post -Uri 'https://login.microsoftonline.com/organizations/oauth2/v2.0/token' `
+           -Body @{ grant_type = 'urn:ietf:params:oauth:grant-type:device_code'; client_id = $ClientId; device_code = $dc.device_code }
+      return $r.access_token
+    } catch {
+      $body = ''
+      if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $body = $_.ErrorDetails.Message }
+      if ($body -match 'authorization_pending') { continue }
+      if ($body -match 'slow_down') { $every += 5; continue }
+      Fail "Sign-in failed: $body"
+    }
+  }
+  Fail 'The sign-in code expired. Run the script again.'
+}
+
+function ConvertTo-B64Url([byte[]]$b) { [Convert]::ToBase64String($b).TrimEnd('=').Replace('+','-').Replace('/','_') }
+function Get-TokenByBrowser {
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  $vb = New-Object byte[] 48; $rng.GetBytes($vb); $verifier = ConvertTo-B64Url $vb
+  $sb = New-Object byte[] 16; $rng.GetBytes($sb); $state = ConvertTo-B64Url $sb
+  $challenge = ConvertTo-B64Url ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))
+  $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+  $listener.Start()
+  $port = $listener.LocalEndpoint.Port
+  $redirect = "http://localhost:$port/"
+  $authUrl = 'https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize' +
+    '?client_id=' + $ClientId + '&response_type=code&response_mode=query' +
+    '&redirect_uri=' + [uri]::EscapeDataString($redirect) +
+    '&scope=' + [uri]::EscapeDataString("$OrgUrl/.default") +
+    '&state=' + $state + '&code_challenge=' + $challenge + '&code_challenge_method=S256'
+  Write-Host "   Opening a browser window. Sign in the way you normally do (your usual PIV or Microsoft sign-in)." -ForegroundColor Yellow
+  Write-Host "   If no window opens, paste this address into your browser:" -ForegroundColor Yellow
+  Write-Host "   $authUrl" -ForegroundColor DarkGray
+  try { Start-Process $authUrl } catch {}
+  $reply = $null
+  $deadline = (Get-Date).AddSeconds(180)
+  try {
+    while ((Get-Date) -lt $deadline -and -not $reply) {
+      if (-not $listener.Pending()) { Start-Sleep -Milliseconds 300; continue }
+      $client = $listener.AcceptTcpClient()
+      try {
+        $client.ReceiveTimeout = 4000
+        $stream = $client.GetStream()
+        $buf = New-Object byte[] 16384
+        $n = 0
+        try { $n = $stream.Read($buf, 0, $buf.Length) } catch {}
+        if ($n -gt 0) {
+          $line = ([Text.Encoding]::ASCII.GetString($buf, 0, $n) -split "`r?`n")[0]
+          if ($line -match '[?&](code|error)=') {
+            $reply = $line
+            $html = '<html><body style="font-family:sans-serif;background:#111;color:#eee"><h3>Signed in. You can close this tab and go back to VS Code.</h3></body></html>'
+            $resp = "HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($html.Length)`r`nConnection: close`r`n`r`n$html"
+            $rb = [Text.Encoding]::UTF8.GetBytes($resp)
+            $stream.Write($rb, 0, $rb.Length); $stream.Flush()
+          }
+        }
+      } finally { $client.Close() }
+    }
+  } finally { $listener.Stop() }
+  if (-not $reply) {
+    Note 'The browser did not call back. If the page ended on an error or a blank "can''t connect" page, copy the whole address from the address bar and paste it here.'
+    $reply = Read-Host 'Paste the address (or press Enter to give up)'
+    if (-not $reply) { Fail 'No sign-in completed.' }
+  }
+  if ($reply -match '[?&]error=([^&\s]+)') {
+    $errName = [uri]::UnescapeDataString($Matches[1])
+    $desc = ''; if ($reply -match '[?&]error_description=([^&\s]+)') { $desc = [uri]::UnescapeDataString($Matches[1].Replace('+',' ')) }
+    Fail "Sign-in was refused: $errName. $desc"
+  }
+  if ($reply -notmatch '[?&]code=([^&\s]+)') { Fail 'No sign-in code came back.' }
+  $code = [uri]::UnescapeDataString($Matches[1])
+  if ($reply -match '[?&]state=([^&\s]+)' -and [uri]::UnescapeDataString($Matches[1]) -ne $state) { Fail 'Sign-in response did not match this session. Run the script again.' }
+  try {
+    $r = Invoke-RestMethod -Method Post -Uri 'https://login.microsoftonline.com/organizations/oauth2/v2.0/token' -Body @{
+      grant_type = 'authorization_code'; client_id = $ClientId; code = $code; redirect_uri = $redirect
+      code_verifier = $verifier; scope = "$OrgUrl/.default" }
+  } catch {
+    $m = ''; if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $m = $_.ErrorDetails.Message } else { $m = $_.Exception.Message }
+    Fail "Could not finish sign-in: $m"
+  }
+  return $r.access_token
+}
+
+Step 'Signing in'
+if ($Token) { $bearer = $Token.Trim(); Ok 'Using the token you supplied' }
+else {
+  $bearer = Get-TokenFromAzCli
+  if ($bearer) { Ok 'Signed in through the Azure CLI' }
+  else {
+    $bearer = Get-TokenFromAzModule
+    if ($bearer) { Ok 'Signed in through the Az PowerShell module' }
+    elseif ($DeviceCode) { $bearer = Get-TokenByDeviceCode; Ok 'Signed in' }
+    else { $bearer = Get-TokenByBrowser; Ok 'Signed in' }
+  }
+}
+$Headers = @{
+  Authorization    = "Bearer $bearer"
+  Accept           = 'application/json'
+  'OData-MaxVersion' = '4.0'
+  'OData-Version'  = '4.0'
+}
+
+# ---------------------------------------------------------------- helpers
+function Err-Text($e) {
+  if ($e.ErrorDetails -and $e.ErrorDetails.Message) { return $e.ErrorDetails.Message }
+  try {
+    $s = $e.Exception.Response.GetResponseStream(); $rd = New-Object IO.StreamReader($s); return $rd.ReadToEnd()
+  } catch { return $e.Exception.Message }
+}
+function Status-Of($e) { try { return [int]$e.Exception.Response.StatusCode } catch { return 0 } }
+
+function New-Json($o) { return [Text.Encoding]::UTF8.GetBytes(($o | ConvertTo-Json -Depth 20 -Compress)) }
+function Dv-Get($path) { try { return Invoke-RestMethod -Method Get -Headers $Headers -Uri "$ApiBase/$path" } catch { Fail "Request failed (HTTP $(Status-Of $_)) for $path : $(Err-Text $_)" } }
+
+# ---------------------------------------------------------------- the flows
+$Flow1 = @'
+{"properties":{"connectionReferences":{"shared_commondataserviceforapps":{"runtimeSource":"embedded","connection":{"connectionReferenceLogicalName":"__DVREF__"},"api":{"name":"shared_commondataserviceforapps"}},"shared_office365":{"runtimeSource":"embedded","connection":{"connectionReferenceLogicalName":"__OLREF__"},"api":{"name":"shared_office365"}}},"definition":{"$schema":"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#","contentVersion":"1.0.0.0","parameters":{"$connections":{"defaultValue":{},"type":"Object"},"$authentication":{"defaultValue":{},"type":"SecureObject"}},"triggers":{"When_a_row_is_added_or_modified":{"type":"OpenApiConnectionWebhook","inputs":{"host":{"connectionName":"shared_commondataserviceforapps","operationId":"SubscribeWebhookTrigger","apiId":"/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"},"parameters":{"subscriptionRequest/message":4,"subscriptionRequest/entityname":"wfp_selectionstep","subscriptionRequest/scope":4,"subscriptionRequest/filteringattributes":"wfp_decision","subscriptionRequest/filterexpression":"wfp_decision eq 100000001"},"authentication":"@parameters('$authentication')"}}},"actions":{"Get_hiring_action":{"type":"OpenApiConnection","inputs":{"host":{"connectionName":"shared_commondataserviceforapps","operationId":"GetItem","apiId":"/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"},"parameters":{"entityName":"wfp_hiringactions","recordId":"@triggerOutputs()?['body/_wfp_hiringaction_value']"},"authentication":"@parameters('$authentication')"}},"Initialize_To":{"runAfter":{"Get_hiring_action":["Succeeded"]},"type":"InitializeVariable","inputs":{"variables":[{"name":"To","type":"string","value":""}]}},"Role_filter":{"runAfter":{"Initialize_To":["Succeeded"]},"type":"Compose","inputs":"@if(equals(triggerOutputs()?['body/wfp_approvergroup'],100000001),'wfp_role eq 100000000',if(equals(triggerOutputs()?['body/wfp_approvergroup'],100000004),'(wfp_role eq 100000001 or wfp_role eq 100000002)','(wfp_role eq 100000003 or wfp_role eq 100000004)'))"},"Check_group":{"runAfter":{"Role_filter":["Succeeded"]},"type":"If","expression":{"equals":["@triggerOutputs()?['body/wfp_approvergroup']",100000000]},"actions":{"Set_To_supervisor":{"type":"SetVariable","inputs":{"name":"To","value":"@triggerOutputs()?['body/wfp_supervisoremail']"}}},"else":{"actions":{"Find_approvers":{"type":"OpenApiConnection","inputs":{"host":{"connectionName":"shared_commondataserviceforapps","operationId":"ListRecords","apiId":"/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"},"parameters":{"entityName":"wfp_roleassignments","$filter":"wfp_status eq 100000000 and (wfp_allareas eq true or _wfp_geographicarea_value eq @{triggerOutputs()?['body/_wfp_geographicarea_value']}) and @{outputs('Role_filter')}"},"authentication":"@parameters('$authentication')"}},"Select_emails":{"runAfter":{"Find_approvers":["Succeeded"]},"type":"Select","inputs":{"from":"@outputs('Find_approvers')?['body/value']","select":"@item()?['wfp_useremail']"}},"Set_To_approvers":{"runAfter":{"Select_emails":["Succeeded"]},"type":"SetVariable","inputs":{"name":"To","value":"@join(body('Select_emails'),';')"}}}}},"Has_recipient":{"runAfter":{"Check_group":["Succeeded"]},"type":"If","expression":{"greater":["@length(variables('To'))",0]},"actions":{"Email_approvers":{"type":"OpenApiConnection","inputs":{"host":{"connectionName":"shared_office365","operationId":"SendEmailV2","apiId":"/providers/Microsoft.PowerApps/apis/shared_office365"},"parameters":{"emailMessage/To":"@variables('To')","emailMessage/Subject":"Selection waiting for your approval: @{outputs('Get_hiring_action')?['body/wfp_name']}","emailMessage/Body":"<p>A selection is waiting for your approval.</p><p><b>Position:</b> @{triggerOutputs()?['body/wfp_positiontext']}<br><b>Hiring action:</b> @{outputs('Get_hiring_action')?['body/wfp_name']}<br><b>Selected:</b> @{outputs('Get_hiring_action')?['body/wfp_candidate']} (@{outputs('Get_hiring_action')?['body/wfp_proposedgrade']})<br><b>Duty location:</b> @{outputs('Get_hiring_action')?['body/wfp_dutylocation']}<br><b>Hiring incentives promised:</b> @{outputs('Get_hiring_action')?['body/wfp_incentives']}</p><p>Go to the Approvals tab to approve or return it.</p><p><a href=\"__APPURL__\">Open the Workforce Planner</a></p>","emailMessage/Importance":"Normal"},"authentication":"@parameters('$authentication')"}}},"else":{"actions":{"Email_owner_nobody_found":{"type":"OpenApiConnection","inputs":{"host":{"connectionName":"shared_office365","operationId":"SendEmailV2","apiId":"/providers/Microsoft.PowerApps/apis/shared_office365"},"parameters":{"emailMessage/To":"__FALLBACK__","emailMessage/Subject":"WFP: no approver found for @{outputs('Get_hiring_action')?['body/wfp_name']}","emailMessage/Body":"<p>A selection step for @{triggerOutputs()?['body/wfp_positiontext']} is waiting, but no email address was found for the approver group. Check Role Assignments in the Workforce Planner.</p><p><a href=\"__APPURL__\">Open the Workforce Planner</a></p>","emailMessage/Importance":"Normal"},"authentication":"@parameters('$authentication')"}}}}}}}},"schemaVersion":"1.0.0.0"}
+'@
+$Flow2 = @'
+{"properties":{"connectionReferences":{"shared_commondataserviceforapps":{"runtimeSource":"embedded","connection":{"connectionReferenceLogicalName":"__DVREF__"},"api":{"name":"shared_commondataserviceforapps"}},"shared_office365":{"runtimeSource":"embedded","connection":{"connectionReferenceLogicalName":"__OLREF__"},"api":{"name":"shared_office365"}}},"definition":{"$schema":"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#","contentVersion":"1.0.0.0","parameters":{"$connections":{"defaultValue":{},"type":"Object"},"$authentication":{"defaultValue":{},"type":"SecureObject"}},"triggers":{"When_a_row_is_added_or_modified":{"type":"OpenApiConnectionWebhook","inputs":{"host":{"connectionName":"shared_commondataserviceforapps","operationId":"SubscribeWebhookTrigger","apiId":"/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"},"parameters":{"subscriptionRequest/message":4,"subscriptionRequest/entityname":"wfp_positionrequest","subscriptionRequest/scope":4,"subscriptionRequest/filteringattributes":"wfp_requeststatus","subscriptionRequest/filterexpression":"wfp_requeststatus eq 100000000"},"authentication":"@parameters('$authentication')"}}},"actions":{"Find_PMC_members":{"type":"OpenApiConnection","inputs":{"host":{"connectionName":"shared_commondataserviceforapps","operationId":"ListRecords","apiId":"/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"},"parameters":{"entityName":"wfp_roleassignments","$filter":"wfp_status eq 100000000 and wfp_role eq 100000005 and (wfp_allareas eq true or _wfp_geographicarea_value eq @{triggerOutputs()?['body/_wfp_geographicarea_value']})"},"authentication":"@parameters('$authentication')"}},"Select_emails":{"runAfter":{"Find_PMC_members":["Succeeded"]},"type":"Select","inputs":{"from":"@outputs('Find_PMC_members')?['body/value']","select":"@item()?['wfp_useremail']"}},"Has_recipient":{"runAfter":{"Select_emails":["Succeeded"]},"type":"If","expression":{"greater":["@length(body('Select_emails'))",0]},"actions":{"Email_PMC_members":{"type":"OpenApiConnection","inputs":{"host":{"connectionName":"shared_office365","operationId":"SendEmailV2","apiId":"/providers/Microsoft.PowerApps/apis/shared_office365"},"parameters":{"emailMessage/To":"@join(body('Select_emails'),';')","emailMessage/Subject":"New PMC request for review: @{triggerOutputs()?['body/wfp_name']}","emailMessage/Body":"<p>A position request needs PMC review.</p><p><b>Request:</b> @{triggerOutputs()?['body/wfp_name']}<br><b>Title:</b> @{triggerOutputs()?['body/wfp_proposedtitle']}<br><b>Requested by:</b> @{triggerOutputs()?['body/wfp_requestedby']}<br><b>Priority:</b> @{triggerOutputs()?['body/wfp_priority@OData.Community.Display.V1.FormattedValue']}<br><b>Funding source:</b> @{triggerOutputs()?['body/wfp_fundingsource']}<br><b>Justification:</b> @{triggerOutputs()?['body/wfp_justification']}</p><p>Go to the PMC tab to review it.</p><p><a href=\"__APPURL__\">Open the Workforce Planner</a></p>","emailMessage/Importance":"Normal"},"authentication":"@parameters('$authentication')"}}},"else":{"actions":{"Email_owner_nobody_found":{"type":"OpenApiConnection","inputs":{"host":{"connectionName":"shared_office365","operationId":"SendEmailV2","apiId":"/providers/Microsoft.PowerApps/apis/shared_office365"},"parameters":{"emailMessage/To":"__FALLBACK__","emailMessage/Subject":"WFP: no PMC member found for @{triggerOutputs()?['body/wfp_name']}","emailMessage/Body":"<p>A new position request was submitted, but no active PMC member has an email address in Role Assignments.</p><p><a href=\"__APPURL__\">Open the Workforce Planner</a></p>","emailMessage/Importance":"Normal"},"authentication":"@parameters('$authentication')"}}}}}}}},"schemaVersion":"1.0.0.0"}
+'@
+$DvConn = 'shared_commondataserviceforapps'; $OlConn = 'shared_office365'
+$DvRefName = 'wfp_sharedcommondataserviceforapps'; $OlRefName = 'wfp_sharedoffice365'
+$Flows = @(
+  @{ Name = 'WFP - Selection waiting on approver'; Json = $Flow1; Desc = 'Emails the approver group whose turn it is when a selection step becomes Pending.' },
+  @{ Name = 'WFP - PMC request submitted';         Json = $Flow2; Desc = 'Emails the PMC members when a position request is submitted.' }
+)
+
+Step 'Checking the environment'
+$sol = Dv-Get "solutions?`$select=uniquename,version,ismanaged&`$filter=uniquename eq '$SolutionName'"
+if (-not $sol.value -or $sol.value.Count -eq 0) { Fail "Solution '$SolutionName' was not found in $OrgUrl." }
+if ($sol.value[0].ismanaged) { Fail "Solution '$SolutionName' is managed, so flows cannot be added to it." }
+Ok "Solution $SolutionName, version $($sol.value[0].version), unmanaged"
+
+# who gets the "nobody found" emails: the person signing in
+$fallback = ''
+try {
+  $p = $bearer.Split('.')[1].Replace('-','+').Replace('_','/'); while ($p.Length % 4) { $p += '=' }
+  $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)) | ConvertFrom-Json
+  foreach ($n in 'upn','unique_name','preferred_username','email') { if (-not $fallback -and $claims.$n -and "$($claims.$n)" -match '@') { $fallback = "$($claims.$n)" } }
+} catch {}
+if (-not $fallback) { $fallback = (Read-Host 'Email address for "no approver found" alerts').Trim() }
+Ok "Alerts about missing approvers go to $fallback"
+
+if (-not $AppUrl) { $AppUrl = (Read-Host 'Paste the app web link (make.powerapps.com > Apps > Workforce Planner > Details > Web link)').Trim() }
+if ($AppUrl -notmatch '^https://[^"\s]+$') { Fail 'The app link must start with https:// and contain no spaces or quotes.' }
+
+Step 'Connection references'
+function Ensure-ConnRef($logical, $display, $connector) {
+  $r = Dv-Get "connectionreferences?`$select=connectionreferenceid&`$filter=connectionreferencelogicalname eq '$logical'"
+  if ($r.value.Count -gt 0) { Ok "$logical already exists"; return }
+  if ($Check) { Note "$logical would be created"; return }
+  $body = New-Json ([ordered]@{ connectionreferencelogicalname = $logical; connectionreferencedisplayname = $display; connectorid = "/providers/Microsoft.PowerApps/apis/$connector" })
+  $h = $Headers.Clone(); $h['MSCRM.SolutionUniqueName'] = $SolutionName
+  try { Invoke-RestMethod -Method Post -Uri "$ApiBase/connectionreferences" -Headers $h -ContentType 'application/json; charset=utf-8' -Body $body | Out-Null }
+  catch { Fail "Could not create the connection reference $logical (HTTP $(Status-Of $_)): $(Err-Text $_)" }
+  Ok "$logical created"
+}
+Ensure-ConnRef $DvRefName 'Workforce Planner Dataverse' $DvConn
+Ensure-ConnRef $OlRefName 'Workforce Planner Outlook' $OlConn
+
+Step 'Flows'
+foreach ($f in $Flows) {
+  $json = $f.Json.Replace('__DVREF__', $DvRefName).Replace('__OLREF__', $OlRefName).Replace('__APPURL__', $AppUrl).Replace('__FALLBACK__', $fallback)
+  $nm = $f.Name.Replace("'", "''")
+  $ex = Dv-Get "workflows?`$select=workflowid,statecode&`$filter=name eq '$nm' and category eq 5"
+  if ($ex.value.Count -gt 0) {
+    if ($Check) { Note "$($f.Name) exists and would be updated"; continue }
+    $body = New-Json ([ordered]@{ clientdata = $json; description = $f.Desc })
+    try { Invoke-RestMethod -Method Patch -Uri "$ApiBase/workflows($($ex.value[0].workflowid))" -Headers $Headers -ContentType 'application/json; charset=utf-8' -Body $body | Out-Null }
+    catch { Fail "Could not update '$($f.Name)' (HTTP $(Status-Of $_)): $(Err-Text $_)" }
+    Ok "$($f.Name) updated"
+  } else {
+    if ($Check) { Note "$($f.Name) would be created"; continue }
+    $body = New-Json ([ordered]@{ category = 5; type = 1; primaryentity = 'none'; name = $f.Name; description = $f.Desc; clientdata = $json; statecode = 0; statuscode = 1 })
+    $h = $Headers.Clone(); $h['MSCRM.SolutionUniqueName'] = $SolutionName
+    try { Invoke-RestMethod -Method Post -Uri "$ApiBase/workflows" -Headers $h -ContentType 'application/json; charset=utf-8' -Body $body | Out-Null }
+    catch { Fail "Could not create '$($f.Name)' (HTTP $(Status-Of $_)): $(Err-Text $_)" }
+    Ok "$($f.Name) created (off)"
+  }
+}
+
+if ($Check) { Write-Host "`nCheck only: nothing was changed." -ForegroundColor Cyan; return }
+
+Step 'Verifying'
+foreach ($f in $Flows) {
+  $nm = $f.Name.Replace("'", "''")
+  $v = Dv-Get "workflows?`$select=name,statecode&`$filter=name eq '$nm' and category eq 5"
+  if ($v.value.Count -gt 0) { Ok "$($f.Name) is in Dataverse" } else { Note "$($f.Name) was not found afterwards" }
+}
+
+Write-Host @"
+
+Last step, about 2 minutes, in the browser:
+  1. Go to https://make.powerautomate.com, pick the right environment, then Solutions > WorkforcePlanner.
+  2. Open  WFP - Selection waiting on approver.  If a banner asks you to fix connections, choose
+     your Microsoft Dataverse and Office 365 Outlook connections (sign in if asked), then Save.
+  3. Turn the flow on.  Repeat for  WFP - PMC request submitted.
+  4. Test: submit a test PMC request, then route a test selection for approval.
+If a flow shows an error when you open it, copy the error text and send it to me.
+"@ -ForegroundColor Green
