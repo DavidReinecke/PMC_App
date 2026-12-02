@@ -8,7 +8,7 @@
     & ([scriptblock]::Create((Get-Content -LiteralPath "$env:USERPROFILE\Downloads\add-columns.txt" -Raw))) -Check
 
   What it does
-    1. Signs in (Azure CLI if you have it, then the Az module, otherwise a browser sign-in code).
+    1. Signs in (Azure CLI if you have it, then the Az module, otherwise a normal browser sign-in window, no code to type).
     2. For each column: checks whether it already exists, creates it if it does not, and adds it to the
        WorkforcePlanner solution so it travels with the rest of the app.
     3. Publishes customizations and confirms every column is there.
@@ -17,14 +17,15 @@
 #>
 param(
   [switch]$Check,
-  [string]$Token = ''          # optional: a ready-made bearer token for the org, if sign-in is blocked
+  [string]$Token = '',         # optional: a ready-made bearer token for the org, if sign-in is blocked
+  [switch]$DeviceCode,         # use the sign-in code method instead of the browser window
+  [string]$ClientId = '51f81489-12ee-4a9e-aaae-a2591f45987d'   # public app id used for sign-in; try 04b07795-8ddb-461a-bbee-02f9e1bf7b46 if this one is blocked
 )
 
 # ---------------------------------------------------------------- settings
 $OrgUrl       = 'https://org846a5aa9.crm9.dynamics.com'
 $SolutionName = 'WorkforcePlanner'
 $ApiBase      = "$OrgUrl/api/data/v9.2"
-$ClientId     = '51f81489-12ee-4a9e-aaae-a2591f45987d'   # Microsoft's public sample app id for Dataverse sign-in
 $ErrorActionPreference = 'Stop'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
@@ -90,6 +91,74 @@ function Get-TokenByDeviceCode {
   Fail 'The sign-in code expired. Run the script again.'
 }
 
+function ConvertTo-B64Url([byte[]]$b) { [Convert]::ToBase64String($b).TrimEnd('=').Replace('+','-').Replace('/','_') }
+function Get-TokenByBrowser {
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  $vb = New-Object byte[] 48; $rng.GetBytes($vb); $verifier = ConvertTo-B64Url $vb
+  $sb = New-Object byte[] 16; $rng.GetBytes($sb); $state = ConvertTo-B64Url $sb
+  $challenge = ConvertTo-B64Url ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))
+  $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+  $listener.Start()
+  $port = $listener.LocalEndpoint.Port
+  $redirect = "http://localhost:$port/"
+  $authUrl = 'https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize' +
+    '?client_id=' + $ClientId + '&response_type=code&response_mode=query' +
+    '&redirect_uri=' + [uri]::EscapeDataString($redirect) +
+    '&scope=' + [uri]::EscapeDataString("$OrgUrl/.default") +
+    '&state=' + $state + '&code_challenge=' + $challenge + '&code_challenge_method=S256'
+  Write-Host "   Opening a browser window. Sign in the way you normally do (your usual PIV or Microsoft sign-in)." -ForegroundColor Yellow
+  Write-Host "   If no window opens, paste this address into your browser:" -ForegroundColor Yellow
+  Write-Host "   $authUrl" -ForegroundColor DarkGray
+  try { Start-Process $authUrl } catch {}
+  $reply = $null
+  $deadline = (Get-Date).AddSeconds(180)
+  try {
+    while ((Get-Date) -lt $deadline -and -not $reply) {
+      if (-not $listener.Pending()) { Start-Sleep -Milliseconds 300; continue }
+      $client = $listener.AcceptTcpClient()
+      try {
+        $client.ReceiveTimeout = 4000
+        $stream = $client.GetStream()
+        $buf = New-Object byte[] 16384
+        $n = 0
+        try { $n = $stream.Read($buf, 0, $buf.Length) } catch {}
+        if ($n -gt 0) {
+          $line = ([Text.Encoding]::ASCII.GetString($buf, 0, $n) -split "`r?`n")[0]
+          if ($line -match '[?&](code|error)=') {
+            $reply = $line
+            $html = '<html><body style="font-family:sans-serif;background:#111;color:#eee"><h3>Signed in. You can close this tab and go back to VS Code.</h3></body></html>'
+            $resp = "HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($html.Length)`r`nConnection: close`r`n`r`n$html"
+            $rb = [Text.Encoding]::UTF8.GetBytes($resp)
+            $stream.Write($rb, 0, $rb.Length); $stream.Flush()
+          }
+        }
+      } finally { $client.Close() }
+    }
+  } finally { $listener.Stop() }
+  if (-not $reply) {
+    Note 'The browser did not call back. If the page ended on an error or a blank "can''t connect" page, copy the whole address from the address bar and paste it here.'
+    $reply = Read-Host 'Paste the address (or press Enter to give up)'
+    if (-not $reply) { Fail 'No sign-in completed.' }
+  }
+  if ($reply -match '[?&]error=([^&\s]+)') {
+    $errName = [uri]::UnescapeDataString($Matches[1])
+    $desc = ''; if ($reply -match '[?&]error_description=([^&\s]+)') { $desc = [uri]::UnescapeDataString($Matches[1].Replace('+',' ')) }
+    Fail "Sign-in was refused: $errName. $desc"
+  }
+  if ($reply -notmatch '[?&]code=([^&\s]+)') { Fail 'No sign-in code came back.' }
+  $code = [uri]::UnescapeDataString($Matches[1])
+  if ($reply -match '[?&]state=([^&\s]+)' -and [uri]::UnescapeDataString($Matches[1]) -ne $state) { Fail 'Sign-in response did not match this session. Run the script again.' }
+  try {
+    $r = Invoke-RestMethod -Method Post -Uri 'https://login.microsoftonline.com/organizations/oauth2/v2.0/token' -Body @{
+      grant_type = 'authorization_code'; client_id = $ClientId; code = $code; redirect_uri = $redirect
+      code_verifier = $verifier; scope = "$OrgUrl/.default" }
+  } catch {
+    $m = ''; if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $m = $_.ErrorDetails.Message } else { $m = $_.Exception.Message }
+    Fail "Could not finish sign-in: $m"
+  }
+  return $r.access_token
+}
+
 Step 'Signing in'
 if ($Token) { $bearer = $Token.Trim(); Ok 'Using the token you supplied' }
 else {
@@ -98,7 +167,8 @@ else {
   else {
     $bearer = Get-TokenFromAzModule
     if ($bearer) { Ok 'Signed in through the Az PowerShell module' }
-    else { $bearer = Get-TokenByDeviceCode; Ok 'Signed in' }
+    elseif ($DeviceCode) { $bearer = Get-TokenByDeviceCode; Ok 'Signed in' }
+    else { $bearer = Get-TokenByBrowser; Ok 'Signed in' }
   }
 }
 $Headers = @{
