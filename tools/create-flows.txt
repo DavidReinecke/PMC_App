@@ -267,10 +267,20 @@ foreach ($f in $Flows) {
   $ex = Dv-Get "workflows?`$select=workflowid,statecode&`$filter=name eq '$nm' and category eq 5"
   if ($ex.value.Count -gt 0) {
     if ($Check) { Note "$($f.Name) exists and would be updated"; continue }
+    # An activated flow can be refused an update, so turn it off first and try to turn it back on afterwards
+    $wasOn = ($ex.value[0].statecode -eq 1)
+    if ($wasOn) {
+      try { Invoke-RestMethod -Method Patch -Uri "$ApiBase/workflows($($ex.value[0].workflowid))" -Headers $Headers -ContentType 'application/json; charset=utf-8' -Body (New-Json ([ordered]@{ statecode = 0; statuscode = 1 })) | Out-Null; Ok "$($f.Name) was on, turned off to update it" }
+      catch { Note "Could not turn $($f.Name) off (HTTP $(Status-Of $_)): $(Err-Text $_)" }
+    }
     $body = New-Json ([ordered]@{ clientdata = $json; description = $f.Desc })
     try { Invoke-RestMethod -Method Patch -Uri "$ApiBase/workflows($($ex.value[0].workflowid))" -Headers $Headers -ContentType 'application/json; charset=utf-8' -Body $body | Out-Null }
-    catch { $t = Err-Text $_; if ($t -match '0x80060467') { Fail "The new Approvals connection reference has no connection yet, so Dataverse will not update the flows. Do this once, then run this script again:`n  1. https://make.powerautomate.com > pick the environment > Solutions > WorkforcePlanner > Connection references`n  2. Open 'Workforce Planner Approvals' (wfp_sharedapprovals), choose + New connection or pick an existing Approvals connection, then Save.`n  3. Run this script again." } Fail "Could not update '$($f.Name)' (HTTP $(Status-Of $_)): $t" }
+    catch { $t = Err-Text $_; if ($t -match '0x80060467') { Fail "Dataverse refused to update the flow, which usually means a connection reference still has no connection ($t). If the Approvals reference already shows a connection, send me this whole message. Otherwise do this once, then run this script again:`n  1. https://make.powerautomate.com > pick the environment > Solutions > WorkforcePlanner > Connection references`n  2. Open 'Workforce Planner Approvals' (wfp_sharedapprovals), choose + New connection or pick an existing Approvals connection, then Save.`n  3. Run this script again." } Fail "Could not update '$($f.Name)' (HTTP $(Status-Of $_)): $t" }
     Ok "$($f.Name) updated"
+    if ($wasOn) {
+      try { Invoke-RestMethod -Method Patch -Uri "$ApiBase/workflows($($ex.value[0].workflowid))" -Headers $Headers -ContentType 'application/json; charset=utf-8' -Body (New-Json ([ordered]@{ statecode = 1; statuscode = 2 })) | Out-Null; Ok "$($f.Name) turned back on" }
+      catch { Note "$($f.Name) is off. Open it in Power Automate, check its connections and turn it on." }
+    }
   } else {
     if ($Check) { Note "$($f.Name) would be created"; continue }
     $body = New-Json ([ordered]@{ category = 5; type = 1; primaryentity = 'none'; name = $f.Name; description = $f.Desc; clientdata = $json; statecode = 0; statuscode = 1 })
