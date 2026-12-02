@@ -116,3 +116,5 @@ Notes
 Both use the same two connection references as flows 1 and 2.
 
 Note: selections now go straight to the grade's approver (no requestor approval step and no Budget step), so flow 1 emails that approver. Its Budget branch only applies to older selections that still have a Budget step.
+
+Flows 4 and 5 (PMC decisions) carry the PMC's notes, who decided, and the requestor's justification and funding source. Flow 5 (**WFP - PMC request returned**) emails the requestor and backup when the PMC returns a request.
