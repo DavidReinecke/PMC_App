@@ -74,7 +74,9 @@ export interface HiringEvent { id: string; summary: string; type: EventType; are
 export interface Detail { id: string; homePositionId: string; detailedToId: string; areaId: string; by: string }
 
 // ---- requests ----
-export type RequestType = 'Advertise vacancy' | 'Add position'
+export type RequestType = 'Advertise vacancy' | 'Add position' | 'Fill with detailer' | 'Non-competitive reassignment'
+/** Request types that put a named person into an existing vacant position without advertising it. */
+export const PERSON_REQUEST_TYPES: RequestType[] = ['Fill with detailer', 'Non-competitive reassignment']
 export type RequestStatus = 'Submitted' | 'Cleared' | 'Returned' | 'Withdrawn'
 export interface PositionRequest {
   id: string; requestId: string; type: RequestType; positionId: string | null; unitId: string | null; areaId: string
@@ -82,6 +84,7 @@ export interface PositionRequest {
   priority: Priority; justification: string; fundingSource: string; requestedBy: string; requestedByEmail: string; requestDate: string
   status: RequestStatus; decidedBy: string; decidedOn: string | null; pmcComment: string
   backupName?: string; backupEmail?: string   // covers for the requestor. Needs two new text columns in Dataverse.
+  personName?: string; personEmail?: string   // Detailer or reassignee. Needs two new text columns in Dataverse.
   reportsToId?: string | null   // Add position requests: the Position.id the new position will report to. Needs a new text column in Dataverse.
 }
 

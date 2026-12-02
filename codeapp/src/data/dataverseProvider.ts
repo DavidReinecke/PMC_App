@@ -33,7 +33,7 @@ const STAGE = merged<Stage>(['Draft', 'PMC review', 'Cleared to advertise', 'Ann
 const GROUP = merged<ApproverGroup>(['Supervisor', 'Budget', 'GS/GW 10- approver', 'GS/GW 10- approver', 'GW11+ approver'])
 const DECISION = opts(['Waiting', 'Pending', 'Approved', 'Returned'])
 const EVENT = opts(['Stage change', 'Selection routed', 'Approval', 'Detail', 'Incumbent change', 'Role assigned'])
-const REQTYPE = opts(['Advertise vacancy', 'Add position'])
+const REQTYPE = opts(['Advertise vacancy', 'Add position', 'Fill with detailer', 'Non-competitive reassignment'])
 const REQSTATUS = opts(['Submitted', 'Cleared', 'Returned', 'Withdrawn'])
 const UPDTYPE = opts(['Fill', 'Change incumbent', 'Vacate'])
 const UPDSTATUS = opts(['Pending', 'Applied', 'Rejected'])
@@ -51,7 +51,7 @@ interface Svc {
   delete(id: string): Promise<{ success: boolean; error?: unknown }>
 }
 
-const NEW_COLUMN = /wfp_(orgcode|employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives|customtitle|reportstoposition|hiringnotes|removed)/i
+const NEW_COLUMN = /wfp_(orgcode|employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives|customtitle|reportstoposition|hiringnotes|removed|personname|personemail)/i
 function fail(what: string, error: unknown): never {
   const msg = error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error ?? 'unknown error')
   const hint = NEW_COLUMN.test(msg) ? ' A new Dataverse column is missing. Add it as described in docs/CodeApp.md, then try again.' : ''
@@ -227,6 +227,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     status: REQSTATUS.toLabel(r.wfp_requeststatus) ?? 'Submitted', decidedBy: str(r.wfp_decidedby), decidedOn: date(r.wfp_decidedon), pmcComment: str(r.wfp_pmccomment),
     backupName: str(r.wfp_backupname), backupEmail: str(r.wfp_backupemail).toLowerCase(),
     reportsToId: str(r.wfp_reportstoposition) || null,
+    personName: str(r.wfp_personname), personEmail: str(r.wfp_personemail).toLowerCase(),
   })
   function reqRow(x: Partial<PositionRequest>): Row {
     const o: Row = {}
@@ -237,6 +238,8 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     if (has(x, 'areaId')) o['wfp_positionrequest_geographicarea@odata.bind'] = bind('wfp_geographicareas', x.areaId)
     if (has(x, 'proposedTitle')) o.wfp_proposedtitle = x.proposedTitle
     if (has(x, 'reportsToId')) o.wfp_reportstoposition = x.reportsToId ?? ''
+    if (has(x, 'personName')) o.wfp_personname = x.personName ?? ''
+    if (has(x, 'personEmail')) o.wfp_personemail = x.personEmail ?? ''
     if (has(x, 'payPlan')) o.wfp_payplan = PAYPLAN.toNum[x.payPlan!]
     if (has(x, 'grade')) o.wfp_topgrade = x.grade
     if (has(x, 'employmentType')) o.wfp_employmenttype = EMPLOY.toNum[x.employmentType!]

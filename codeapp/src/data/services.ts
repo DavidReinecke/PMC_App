@@ -3,6 +3,7 @@
 import { UNASSIGNED, reportPatch, reportState } from './reporting'
 import type { DataProvider } from './provider'
 import { approverRoleFor, approvesGrade, descendantIds } from './access'
+import { PERSON_REQUEST_TYPES } from './types'
 import type {
   ApproverGroup, EventType, HiringAction, IncumbentUpdate, LaborSetting, PayPlan, PayRate, Priority, Position, PositionRequest,
   RoleName, RoleRow, SelectionStep, Stage,
@@ -127,16 +128,23 @@ export async function setCustomTitle(p: DataProvider, pos: Position, title: stri
 export interface RequestDraft {
   type: PositionRequest['type']; positionId: string | null; unitId: string | null; proposedTitle: string; reportsToId: string | null; priority: Priority
   payPlan: PayPlan; grade: number; employmentType: PositionRequest['employmentType']; justification: string; fundingSource: string
+  personName?: string; personEmail?: string   // detailer or reassignee, for Fill with detailer and Non-competitive reassignment
 }
 export function validateRequest(d: RequestDraft) {
-  if (d.type === 'Advertise vacancy') need(d.positionId, 'Choose the vacant position.')
-  else { need(d.unitId, 'Choose a unit.'); need(d.proposedTitle.trim(), 'Enter a proposed title.'); need(d.reportsToId, 'Choose who the new position will report to.') }
+  if (d.type === 'Add position') { need(d.unitId, 'Choose a unit.'); need(d.proposedTitle.trim(), 'Enter a proposed title.'); need(d.reportsToId, 'Choose who the new position will report to.') }
+  else need(d.positionId, 'Choose the vacant position.')
+  if (PERSON_REQUEST_TYPES.includes(d.type)) {
+    need((d.personName ?? '').trim(), `Enter the name of the person to ${d.type === 'Fill with detailer' ? 'detail' : 'reassign'}.`)
+    need(validEmail(d.personEmail ?? ''), 'Enter a valid email address for that person.')
+  }
   need(d.justification.trim(), 'Enter a justification.')
-  need(d.fundingSource.trim(), 'Enter a funding source.')
+  // Only a new position needs a funding source. An existing position's funding is already set.
+  if (d.type === 'Add position') need(d.fundingSource.trim(), 'Enter a funding source.')
 }
 export async function submitRequest(p: DataProvider, areaId: string, d: RequestDraft, actor: Actor, existing?: PositionRequest) {
   validateRequest(d)
-  const body = { ...d, reportsToId: d.type === 'Add position' ? d.reportsToId : null, areaId, proposedTitle: d.proposedTitle.trim(), justification: d.justification.trim(), fundingSource: d.fundingSource.trim() }
+  const isPerson = PERSON_REQUEST_TYPES.includes(d.type)
+  const body = { ...d, reportsToId: d.type === 'Add position' ? d.reportsToId : null, areaId, proposedTitle: d.proposedTitle.trim(), justification: d.justification.trim(), fundingSource: d.type === 'Add position' ? d.fundingSource.trim() : '', personName: isPerson ? (d.personName ?? '').trim() : '', personEmail: isPerson ? (d.personEmail ?? '').trim().toLowerCase() : '' }
   if (existing) {
     need(existing.status === 'Returned' || existing.status === 'Submitted', 'Only a returned or submitted request can be edited.')
     return p.updateRequest(existing.id, { ...body, status: 'Submitted', requestDate: today(), decidedBy: '', decidedOn: null, pmcComment: '' })
@@ -173,6 +181,11 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
     positionId = created.id
   }
   need(positionId, 'The request has no position.')
+  // A detail or a non-competitive reassignment fills the position with a named person. Nothing is advertised.
+  if (PERSON_REQUEST_TYPES.includes(r.type)) {
+    await log(p, r.areaId, 'Stage change', `${r.requestId} approved: ${r.type} for ${r.personName} (${r.personEmail})`, actor.name, comment)
+    return p.updateRequest(r.id, { status: 'Cleared', decidedBy: actor.name, decidedOn: today(), pmcComment: addComment(r.pmcComment, comment, actor), positionId })
+  }
   const filledNow = (await p.listPositions(r.areaId)).some((x) => x.id === positionId && x.status === 'Filled')
   const existing = (await p.listHiringActions(r.areaId)).find((h) => h.positionId === positionId && h.stage !== 'Cancelled' && !(h.stage === 'EOD date set' && filledNow))
   if (!existing) {

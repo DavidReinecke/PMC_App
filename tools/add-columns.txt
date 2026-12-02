@@ -42,6 +42,8 @@ $Columns = @(
   @('wfp_position',        'wfp_orgcode',          'Org code',           11, 'Org code from the weekly roster Org column, for example WFNR9130000. Set by the roster import'),
   @('wfp_hiringaction',    'wfp_hiringnotes',      'Hiring notes',       4000, 'HR notes shown to the requestor, one per line. Cancellation reasons are added here too'),
   @('wfp_positionrequest', 'wfp_reportstoposition','Will report to',     40,  'Add position requests: the id of the position the new position will report to'),
+  @('wfp_positionrequest', 'wfp_personname',       'Person name',        120, 'Fill with detailer and Non-competitive reassignment: the person to detail or reassign'),
+  @('wfp_positionrequest', 'wfp_personemail',      'Person email',       160, 'Email address of that person'),
   @('wfp_positionrequest', 'wfp_backupname',       'Backup name',        120, 'Covers for the requestor'),
   @('wfp_positionrequest', 'wfp_backupemail',      'Backup email',       160, 'Sign-in email of the backup')
 )
@@ -52,6 +54,8 @@ $Options = @(
   @('wfp_hiringaction',   'wfp_stage', 100000010, 'Final offer letter sent'),
   @('wfp_hiringaction',   'wfp_stage', 100000011, 'Offer accepted'),
   @('wfp_hiringaction',   'wfp_stage', 100000012, 'Onboarding complete'),
+  @('wfp_positionrequest', 'wfp_requesttype', 100000002, 'Fill with detailer'),
+  @('wfp_positionrequest', 'wfp_requesttype', 100000003, 'Non-competitive reassignment'),
   @('wfp_roleassignment', 'wfp_role',  100000007, 'HR')
 )
 

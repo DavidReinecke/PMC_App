@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { PRIORITIES, type PayPlan, type EmploymentType, type Priority, type PositionRequest, type RequestType } from '@/data/types'
+import { PERSON_REQUEST_TYPES, PRIORITIES, type PayPlan, type EmploymentType, type Priority, type PositionRequest, type RequestType } from '@/data/types'
 import { approvesGrade, approverRoleFor } from '@/data/access'
 import { clearRequest, commentRequest, isRequestOwner, reassignRequest, returnRequest, setBackup, submitRequest, withdrawRequest, type RequestDraft } from '@/data/services'
 import PersonPicker, { type PersonOpt } from '@/components/PersonPicker'
@@ -8,7 +8,7 @@ import { Field, Modal, PriorityTag, Stat, Tag, daysSince, fmtDate, useAction, us
 
 const STATUS_LABEL: Record<string, string> = { Cleared: 'Approved' }
 const STATUS_TONE = { Submitted: 'info', Cleared: 'ok', Returned: 'warn', Withdrawn: 'mute' } as const
-const blank: RequestDraft = { type: 'Advertise vacancy', positionId: null, unitId: null, proposedTitle: '', reportsToId: null, priority: 'Medium', payPlan: 'GS', grade: 11, employmentType: 'Full time', justification: '', fundingSource: '' }
+const blank: RequestDraft = { type: 'Advertise vacancy', positionId: null, unitId: null, proposedTitle: '', reportsToId: null, priority: 'Medium', payPlan: 'GS', grade: 11, employmentType: 'Full time', justification: '', fundingSource: '', personName: '', personEmail: '' }
 
 export default function PmcRequests(c: Ctx) {
   const { data: rows, reload } = useLoad(() => c.provider.listRequests(c.areaId), [c.areaId], [] as PositionRequest[])
@@ -23,7 +23,7 @@ export default function PmcRequests(c: Ctx) {
     const d = r.decidedOn ?? r.requestDate
     return r.status !== 'Submitted' && (outcome === 'All outcomes' || (STATUS_LABEL[r.status] ?? r.status) === outcome) && (!from || d >= from) && (!to || d <= to) &&
       (!onlyMine || isRequestOwner(r, c.user.email)) &&
-      (!q || `${r.requestId} ${r.proposedTitle} ${posName(r.positionId)} ${r.requestedBy} ${r.decidedBy} ${r.pmcComment} ${r.justification}`.toLowerCase().includes(q.toLowerCase()))
+      (!q || `${r.requestId} ${r.proposedTitle} ${posName(r.positionId)} ${r.requestedBy} ${r.personName ?? ''} ${r.personEmail ?? ''} ${r.decidedBy} ${r.pmcComment} ${r.justification}`.toLowerCase().includes(q.toLowerCase()))
   }).sort((a, b) => (status === 'History' ? (b.decidedOn ?? b.requestDate).localeCompare(a.decidedOn ?? a.requestDate) : b.requestDate.localeCompare(a.requestDate))), [rows, status, q, outcome, from, to, onlyMine]) // eslint-disable-line react-hooks/exhaustive-deps
   const sub = rows.filter((r) => r.status === 'Submitted')
   const oldest = sub.reduce((m, r) => Math.max(m, daysSince(r.requestDate)), 0)
@@ -58,15 +58,15 @@ export default function PmcRequests(c: Ctx) {
             {shown.map((r) => (
               <tr key={r.id} tabIndex={0} onClick={() => setSel(r)} onKeyDown={(e) => e.key === 'Enter' && setSel(r)}>
                 <td className="mono">{r.requestId}</td><td>{r.type}</td>
-                <td>{r.type === 'Add position' ? `New: ${r.proposedTitle}` : posName(r.positionId)}</td>
-                <td><PriorityTag approved={null} requested={r.priority} /></td><td>{r.requestedBy}</td><td>{fmtDate(r.requestDate)}</td><td><Tag tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status] ?? r.status}</Tag></td>
+                <td>{r.type === 'Add position' ? `New: ${r.proposedTitle}` : <>{posName(r.positionId)}{r.personName && <div className="mute small">{r.personName}</div>}</>}</td>
+                <td>{PERSON_REQUEST_TYPES.includes(r.type) ? <span className="mute">—</span> : <PriorityTag approved={null} requested={r.priority} />}</td><td>{r.requestedBy}</td><td>{fmtDate(r.requestDate)}</td><td><Tag tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status] ?? r.status}</Tag></td>
               </tr>
             ))}
             {!shown.length && <tr><td colSpan={7} className="empty">{status === 'Open' ? 'No requests are waiting for the PMC. Decided requests are under History.' : 'No past requests match.'}</td></tr>}
           </tbody>
         </table>
       </div>
-      {sel && <Detail c={c} r={sel} mine={mine(sel)} posName={posName} onClose={() => setSel(null)} onDone={done} onEdit={() => { setForm({ existing: sel, draft: { type: sel.type, positionId: sel.positionId, unitId: sel.unitId, proposedTitle: sel.proposedTitle, reportsToId: sel.reportsToId ?? null, priority: sel.priority, payPlan: sel.payPlan, grade: sel.grade, employmentType: sel.employmentType, justification: sel.justification, fundingSource: sel.fundingSource } }); setSel(null) }} />}
+      {sel && <Detail c={c} r={sel} mine={mine(sel)} posName={posName} onClose={() => setSel(null)} onDone={done} onEdit={() => { setForm({ existing: sel, draft: { type: sel.type, positionId: sel.positionId, unitId: sel.unitId, proposedTitle: sel.proposedTitle, reportsToId: sel.reportsToId ?? null, priority: sel.priority, payPlan: sel.payPlan, grade: sel.grade, employmentType: sel.employmentType, justification: sel.justification, fundingSource: sel.fundingSource, personName: sel.personName ?? '', personEmail: sel.personEmail ?? '' } }); setSel(null) }} />}
       {form && <RequestForm c={c} init={form.draft} existing={form.existing} onClose={() => setForm(null)} onDone={done} />}
     </div>
   )
@@ -96,10 +96,11 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
         <div><dt>{r.type === 'Add position' ? 'Proposed title' : 'Position'}</dt><dd>{r.type === 'Add position' ? r.proposedTitle : posName(r.positionId)}</dd></div>
         {r.type === 'Add position' && <div><dt>Unit</dt><dd>{c.units.find((u) => u.id === r.unitId)?.name ?? '—'}</dd></div>}
         {r.type === 'Add position' && <div><dt>Will report to</dt><dd>{r.reportsToId ? posName(r.reportsToId) : <span className="noid">not given</span>}</dd></div>}
-        <div><dt>Requested priority</dt><dd><PriorityTag approved={null} requested={r.priority} plain /></dd></div>
+        {PERSON_REQUEST_TYPES.includes(r.type) && <div><dt>{r.type === 'Fill with detailer' ? 'Detailer' : 'Person to reassign'}</dt><dd>{r.personName}<div className="mute small">{r.personEmail}</div></dd></div>}
+        {!PERSON_REQUEST_TYPES.includes(r.type) && <div><dt>Requested priority</dt><dd><PriorityTag approved={null} requested={r.priority} plain /></dd></div>}
         <div><dt>Grade</dt><dd>{r.payPlan}-{r.grade}</dd></div>
         <div><dt>Employment type</dt><dd>{r.employmentType}</dd></div>
-        <div><dt>Funding source</dt><dd>{r.fundingSource}</dd></div>
+        {r.fundingSource && <div><dt>Funding source</dt><dd>{r.fundingSource}</dd></div>}
         <div><dt>Date</dt><dd>{fmtDate(r.requestDate)}</dd></div>
       </dl>
       <div className="whoblk">
@@ -132,11 +133,11 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
       )}
       {open && canDecide && (
         <>
-          <Field label="Approved priority (used when you approve)"><select value={approved} onChange={(e) => setApproved(e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          {!PERSON_REQUEST_TYPES.includes(r.type) && <Field label="Approved priority (used when you approve)"><select value={approved} onChange={(e) => setApproved(e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>}
           <Field label="Comment (required to return)" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           {a.err && <div className="err">{a.err}</div>}
           <div className="row">
-            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => clearRequest(c.provider, r, comment, approved, actor, c.roles))) onDone(`${r.requestId} approved. A hiring action was opened.`) }}>Approve</button>
+            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => clearRequest(c.provider, r, comment, approved, actor, c.roles))) onDone(PERSON_REQUEST_TYPES.includes(r.type) ? `${r.requestId} approved.` : `${r.requestId} approved. A hiring action was opened.`) }}>Approve</button>
             <button className="btn" disabled={a.busy || !comment.trim()} title="Enter a comment to add it without deciding" onClick={async () => { if (await a.run(() => commentRequest(c.provider, r, comment, actor))) onDone(`Comment added to ${r.requestId}.`) }}>Comment only</button>
             <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => returnRequest(c.provider, r, comment, actor, c.roles))) onDone(`${r.requestId} returned to ${r.requestedBy}.`) }}>Return</button>
           </div>
@@ -164,12 +165,13 @@ function RequestForm({ c, init, existing, onClose, onDone }: { c: Ctx; init: Req
   const pct = (v: string) => (v === '' ? null : Math.max(0, Math.min(100, Math.round(Number(v)))))
   const setPrepPct = (v: number | null) => { setPrep(v); setFundErr(''); setD((x) => ({ ...x, fundingSource: v === null ? '' : `Preparedness ${v}% / Fuels ${100 - v}%` })) }
   const set = <K extends keyof RequestDraft>(k: K, v: RequestDraft[K]) => setD((x) => ({ ...x, [k]: v }))
+  const isPerson = PERSON_REQUEST_TYPES.includes(d.type)
   const vacant = c.positions.filter((p) => p.status === 'Vacant').sort((x, y) => x.positionId.localeCompare(y.positionId))
   return (
     <Modal title={existing ? `Edit ${existing.requestId}` : 'New PMC request'} onClose={onClose}>
       <div className="formgrid">
-        <Field label="Request type"><select value={d.type} disabled={!!existing} onChange={(e) => set('type', e.target.value as RequestType)}><option>Advertise vacancy</option><option>Add position</option></select></Field>
-        {d.type === 'Advertise vacancy'
+        <Field label="Request type"><select value={d.type} disabled={!!existing} onChange={(e) => set('type', e.target.value as RequestType)}><option>Advertise vacancy</option><option>Add position</option><option>Fill with detailer</option><option>Non-competitive reassignment</option></select></Field>
+        {d.type !== 'Add position'
           ? <Field label="Vacant position"><select value={d.positionId ?? ''} onChange={(e) => { const p = vacant.find((x) => x.id === e.target.value); setD((x) => ({ ...x, positionId: e.target.value || null, ...(p ? { payPlan: p.payPlan, grade: p.grade, employmentType: p.employmentType } : {}) })) }}><option value="">Choose…</option>{vacant.map((p) => <option key={p.id} value={p.id}>{p.positionId} · {p.title} · {p.unitName}</option>)}</select></Field>
           : <>
               <Field label="Unit"><select value={d.unitId ?? ''} onChange={(e) => set('unitId', e.target.value || null)}><option value="">Choose…</option>{c.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
@@ -184,19 +186,25 @@ function RequestForm({ c, init, existing, onClose, onDone }: { c: Ctx; init: Req
         <Field label="Pay plan"><select value={d.payPlan} onChange={(e) => set('payPlan', e.target.value as PayPlan)}><option>GS</option><option>GW</option><option>WG</option></select></Field>
         <Field label="Full performance grade"><input type="number" min={1} max={15} value={d.grade} onChange={(e) => set('grade', Number(e.target.value))} /></Field>
         <Field label="Employment type"><select value={d.employmentType} onChange={(e) => set('employmentType', e.target.value as EmploymentType)}><option>Full time</option><option>Career seasonal</option><option>Seasonal</option></select></Field>
-        <Field label="Hiring priority"><select value={d.priority} onChange={(e) => set('priority', e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
+        {isPerson && <>
+          <Field label={`Name of the person to ${d.type === 'Fill with detailer' ? 'detail' : 'reassign'}`}><input value={d.personName ?? ''} onChange={(e) => set('personName', e.target.value)} placeholder="First Last" /></Field>
+          <Field label="Their email address"><input type="email" value={d.personEmail ?? ''} onChange={(e) => set('personEmail', e.target.value)} placeholder="name@doi.gov" /></Field>
+        </>}
+        {!isPerson && <Field label="Hiring priority"><select value={d.priority} onChange={(e) => set('priority', e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>}
+        {d.type === 'Add position' && (
         <Field label="Funding source (Preparedness and Fuels, must total 100%)" wide>
           <div className="row">
             <label className="inl">Preparedness % <input type="number" min={0} max={100} step={1} value={prep ?? ''} onChange={(e) => setPrepPct(pct(e.target.value))} /></label>
             <label className="inl">Fuels % <input type="number" min={0} max={100} step={1} value={prep === null ? '' : 100 - prep} onChange={(e) => { const f = pct(e.target.value); setPrepPct(f === null ? null : 100 - f) }} /></label>
           </div>
         </Field>
+        )}
         <Field label="Justification memo" wide><textarea rows={4} value={d.justification} onChange={(e) => set('justification', e.target.value)} /></Field>
       </div>
       {fundErr && <div className="err">{fundErr}</div>}
       {a.err && <div className="err">{a.err}</div>}
       <div className="row">
-        <button className="btn pri" disabled={a.busy} onClick={async () => { if (prep === null) { setFundErr('Enter the Preparedness and Fuels percentages. They must total 100%.'); return } if (await a.run(() => submitRequest(c.provider, c.areaId, d, { name: c.user.name, email: c.user.email }, existing))) onDone(existing ? 'Request resubmitted.' : 'Request submitted to the PMC.') }}>{existing ? 'Resubmit' : 'Submit'}</button>
+        <button className="btn pri" disabled={a.busy} onClick={async () => { if (d.type === 'Add position' && prep === null) { setFundErr('Enter the Preparedness and Fuels percentages. They must total 100%.'); return } if (await a.run(() => submitRequest(c.provider, c.areaId, d, { name: c.user.name, email: c.user.email }, existing))) onDone(existing ? 'Request resubmitted.' : 'Request submitted to the PMC.') }}>{existing ? 'Resubmit' : 'Submit'}</button>
         <button className="btn" onClick={onClose}>Cancel</button>
       </div>
     </Modal>

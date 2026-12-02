@@ -233,3 +233,10 @@ Incentives are entered with the selection and shown to approvers on the Approval
 - The Onboarding view has **Onboarding** and **History** buttons. History holds every completed action, with the same search, stage and My requests / All filters, and opening one shows its details.
 - Dataverse needs the new Stage choice `Onboarding complete` (100000012). `tools/add-columns.txt` adds it. Re-run `tools/create-flows.txt` once so the hiring-stage email names it. The old "Show people already on duty" tick box is gone: on-duty people stay in the active list until HR completes them.
 
+## Detail and non-competitive reassignment requests
+- On the PMC Requests tab, **New request** now offers four types: Advertise vacancy, Add position, **Fill with detailer** and **Non-competitive reassignment**. The two new types pick a vacant position and require the **name and email address** of the person to detail or reassign.
+- Only **Add position** asks for a funding source. Existing positions already have theirs. These two types also skip the hiring priority.
+- They go through the same PMC review (Open / History, return, comment, the grade-based approver). Approving one records the decision and logs it. It does not open a hiring action, because nothing is advertised.
+- Dataverse needs two Request type choices (`Fill with detailer` 100000002, `Non-competitive reassignment` 100000003) and two Position Request text columns, `wfp_personname` and `wfp_personemail`. `tools/add-columns.txt` adds them.
+- The "approved, submit in HRSD" email (flow 4) only fires for Advertise vacancy requests. Submitted and returned emails cover all types.
+
