@@ -218,8 +218,8 @@ $Flows = @(
   @{ Name = 'WFP - Advertise request approved';    Json = $Flow4; Desc = 'Emails the requestor to submit an approved advertise, detail or reassignment request in HRSD.' },
   @{ Name = 'WFP - PMC request returned';          Json = $Flow5; Desc = 'Emails the requestor when the PMC returns their request, with the PMC notes.' },
   @{ Name = 'WFP - Incumbent update requested';    Json = $Flow6; Desc = 'Emails the data administrators when someone requests an incumbent change.' },
-  @{ Name = 'WFP - Incumbent update decided';      Json = $Flow7; Desc = 'Emails the requestor when a data administrator applies or rejects their incumbent update.' }
-  @{ Name = 'WFP - Entry on duty today';          Json = $Flow8; Desc = 'Every morning, emails the data administrators about selectees whose entry on duty date is today.' },
+  @{ Name = 'WFP - Incumbent update decided';      Json = $Flow7; Desc = 'Emails the requestor when a data administrator applies or rejects their incumbent update.' },
+  @{ Name = 'WFP - Entry on duty today';          Json = $Flow8; Desc = 'Every morning, emails the data administrators about selectees whose entry on duty date is today.' }
 )
 
 Step 'Checking the environment'
