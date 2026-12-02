@@ -139,3 +139,8 @@ Anyone with at least one role assignment gets an "Acting as" dropdown in the hea
 ## Reporting lines
 
 On Tables of Organization every position shows who it reports to. Data administrators can change it: click Change on a row, or tick several rows and move them together. Loops are refused (a position cannot report to itself or to anyone below it). Choose "Top position" to clear the supervisor. The Org Chart follows these changes.
+
+
+## Loading screen
+
+Whenever the app is waiting on Dataverse, reading a roster file, or connecting, a full-screen cover shows the NR Tech Team badge with a spinning ring and "Working, please wait…". It appears only after about 0.35 seconds, so quick actions never flash it, and stays at least 0.6 seconds once shown. It blocks clicks so nothing is submitted twice. Every provider call is counted automatically (`src/ui/busy.ts`, `trackProvider`), so new screens get it without extra code. Image: `src/assets/loading.png`.

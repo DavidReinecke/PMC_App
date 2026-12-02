@@ -4,6 +4,7 @@ import { applyRosterImport, parseRoster, planImport, tenureLabel, type ImportRes
 import { invalidSupervisors, normId } from '@/data/services'
 import { rosterPrefix } from '@/config'
 import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
+import { begin } from '@/ui/busy'
 import { Tag, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 interface Draft {
@@ -51,13 +52,14 @@ export default function RosterImport(c: Ctx) {
     const code = area?.code ?? (await c.provider.listAreas()).find((x) => x.id === c.areaId)?.code
     if (!code) { setReadErr('This area has no code, so the roster Org codes cannot be matched to it. Add the code (for example NR) to the area.'); return }
     setReading(true)
+    const end = begin()
     try {
       const { default: readXlsxFile } = await import('read-excel-file')
       const rows = (await readXlsxFile(f)) as unknown[][]
       const p = parseRoster(rows, [rosterPrefix(code)])
       if (p.problems.length && !p.people.length) setReadErr(p.problems[0]); else setParsed(p)
     } catch (e) { setReadErr(`The file could not be read as an Excel workbook (.xlsx). ${e instanceof Error ? e.message : ''}`) }
-    finally { setReading(false) }
+    finally { setReading(false); end() }
   }
 
   // People who get an Employee Common Id from a confirmed or typed match leave the "not on the TO" list

@@ -3,6 +3,8 @@ import type { Area, Detail, HiringAction, Person, Position, RoleAssignment, Unit
 import type { DataProvider } from './data/provider'
 import { createSampleProvider } from './data/sampleProvider'
 import { createDataverseProvider } from './data/dataverseProvider'
+import { begin, trackProvider } from './ui/busy'
+import LoadingOverlay from './components/LoadingOverlay'
 import { computeAccess } from './data/access'
 import { getHostUser } from './host'
 import { ENABLED_AREAS, isEnabledArea } from './config'
@@ -70,12 +72,13 @@ export default function App() {
   useEffect(() => {
     if (!host) { setDv(host === null ? null : undefined); return }
     let live = true
-    createDataverseProvider(host).then((p) => { if (live) setDv(p) }).catch((e) => { if (live) { setLoadError(String(e?.message ?? e)); setDv(null) } })
-    return () => { live = false }
+    const end = begin()
+    createDataverseProvider(host).then((p) => { if (live) setDv(p) }).catch((e) => { if (live) { setLoadError(String(e?.message ?? e)); setDv(null) } }).finally(end)
+    return () => { live = false; end() }
   }, [host])
 
   const provider: DataProvider = useMemo(
-    () => dv ?? createSampleProvider(user, host ? [{ role: 'Data administrator', areaId: null, allAreas: true }] : PREVIEWS[preview].roles),
+    () => trackProvider(dv ?? createSampleProvider(user, host ? [{ role: 'Data administrator', areaId: null, allAreas: true }] : PREVIEWS[preview].roles)),
     [dv, user, host, preview],
   )
   const ready = host === null || (host !== undefined && dv !== undefined)
@@ -209,6 +212,7 @@ export default function App() {
           <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetSupervisor={changeSupervisor} />
         )}
       </main>
+      <LoadingOverlay />
     </div>
   )
 }
