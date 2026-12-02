@@ -191,9 +191,9 @@ td.reports select { max-width: 300px; width: 100%; }
 .selbox { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .rolepick { display: inline-flex; gap: 6px; align-items: center; color: var(--mute); font-size: 13px; }
 .rolepick select { width: auto; }
-.pp { display: grid; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
-.pp-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; display: grid; gap: 4px; }
-.pp-list li { display: flex; gap: 10px; align-items: center; padding: 4px 2px; }
+.picker { display: grid; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.picker-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; display: grid; gap: 4px; }
+.picker-list li { display: flex; gap: 10px; align-items: center; padding: 4px 2px; }
 .whoblk { margin: 10px 0; }
 .noid { color: var(--amber); font-weight: 600; } td .eid { display: block; font-size: 11.5px; color: var(--mute); } td .eid.none { color: var(--amber); }
 .idin { width: 190px; }

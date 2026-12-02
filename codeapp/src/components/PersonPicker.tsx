@@ -16,11 +16,11 @@ export default function PersonPicker({ people, exclude = [], onPick, onCancel, b
     return people.filter((p) => !skip.has(p.email.toLowerCase()) && tokens.every((t) => `${p.name} ${p.email} ${p.note ?? ''}`.toLowerCase().includes(t))).slice(0, 30)
   }, [people, q, skip])
   return (
-    <div className="pp">
+    <div className="picker">
       {!manual ? (
         <>
           <input type="text" autoFocus placeholder="Search by name, email or position…" aria-label="Search for a person" value={q} onChange={(e) => setQ(e.target.value)} />
-          <ul className="pp-list">
+          <ul className="picker-list">
             {rows.map((p) => (
               <li key={p.email}><button className="btn small" disabled={busy} onClick={() => onPick({ name: p.name, email: p.email })}>Choose</button>
                 <span><b>{p.name}</b> <span className="mute small">{p.email}{p.note ? ` · ${p.note}` : ''}</span></span></li>
