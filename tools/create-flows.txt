@@ -179,7 +179,8 @@ function Err-Text($e) {
 }
 function Status-Of($e) { try { return [int]$e.Exception.Response.StatusCode } catch { return 0 } }
 
-function New-Json($o) { return [Text.Encoding]::UTF8.GetBytes(($o | ConvertTo-Json -Depth 20 -Compress)) }
+# the leading comma keeps PowerShell from unrolling the byte array into separate objects
+function New-Json($o) { return ,([byte[]][Text.Encoding]::UTF8.GetBytes(($o | ConvertTo-Json -Depth 20 -Compress))) }
 function Dv-Get($path) { try { return Invoke-RestMethod -Method Get -Headers $Headers -Uri "$ApiBase/$path" } catch { Fail "Request failed (HTTP $(Status-Of $_)) for $path : $(Err-Text $_)" } }
 
 # ---------------------------------------------------------------- the flows
