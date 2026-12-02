@@ -18,6 +18,8 @@ export interface DataProvider {
   updateUnit(id: string, patch: Partial<Unit>): Promise<Unit>
 
   listPositions(areaId: string): Promise<Position[]>
+  /** Positions a data administrator removed. They are left out of listPositions. */
+  listRemovedPositions(areaId: string): Promise<Position[]>
   createPosition(p: New<Position>): Promise<Position>
   updatePosition(id: string, patch: Partial<Position>): Promise<Position>
 

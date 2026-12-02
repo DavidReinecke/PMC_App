@@ -19,11 +19,13 @@ interface Props {
   onSetCustomTitle?: (p: Position, title: string) => Promise<void>
   onSetOrgCode?: (p: Position, code: string) => Promise<void>
   onRequestUpdate?: (p: Position) => void
+  /** Data administrators only, vacant positions. Throws with the reason when the position cannot be removed. */
+  onRemove?: (p: Position) => Promise<void>
 }
 
 const daysSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 86400000)) : 0)
 
-export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle, onSetOrgCode, onRequestUpdate }: Props) {
+export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle, onSetOrgCode, onRequestUpdate, onRemove }: Props) {
   const vac = p.status === 'Vacant'
   const reports = all.filter((x) => x.supervisorId === p.id).sort((a, b) => a.positionId.localeCompare(b.positionId))
   const sibs = p.supervisorId ? all.filter((x) => x.supervisorId === p.supervisorId).sort((a, b) => a.positionId.localeCompare(b.positionId)) : [p]
@@ -49,6 +51,14 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
     finally { setBusy(false) }
   }
   useEffect(() => { setEditingTitle(false); setTitleText(p.customTitle ?? '') }, [p.id, p.customTitle])
+  async function remove() {
+    if (!onRemove) return
+    if (!window.confirm(`Remove ${p.positionId} ${displayTitle(p)} from the organization?\n\nIt disappears from the org chart, the Table of Organization and the vacancy lists.\n\nThis cannot be undone. To bring a position back, add a new one.`)) return
+    setBusy(true); setErr('')
+    try { await onRemove(p) }
+    catch (e) { setErr(e instanceof Error ? e.message : 'The position could not be removed.') }
+    finally { setBusy(false) }
+  }
   const [editingSup, setEditingSup] = useState(false)
   const [supId, setSupId] = useState<string | null>(UNASSIGNED)
   const canEditSup = access.canEditReports && !!onSetSupervisor
@@ -159,6 +169,9 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
       </div>
       {!editing && access.canEditInc && (
         <div className="df"><button className="btn pri" onClick={() => { setName(vac ? '' : p.incumbent); setEmail(vac ? '' : p.incumbentEmail); setEmpId(vac ? '' : p.employeeId ?? ''); setEditing(true) }}>{vac ? 'Fill position' : 'Edit incumbent'}</button></div>
+      )}
+      {!editing && access.isDA && vac && onRemove && (
+        <div className="df"><button className="btn danger" disabled={busy} onClick={remove}>Remove position</button><span className="mute small">Vacant positions only. This cannot be undone.</span>{err && <div className="err">{err}</div>}</div>
       )}
       {!editing && !access.canEditInc && onRequestUpdate && (
         <div className="df"><button className="btn pri" onClick={() => onRequestUpdate(p)}>Request an incumbent change</button></div>

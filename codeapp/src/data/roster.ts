@@ -192,7 +192,8 @@ export async function applyRosterImport(p: DataProvider, areaId: string, d: Impo
     await p.updatePosition(pos.id, { previousIncumbent: pos.incumbent, incumbent: '', incumbentEmail: '', employeeId: '', currentGrade: '', status: 'Vacant', vacantSince: today() })
     res.vacated++
   }
-  let n = positions.reduce((m, x) => Math.max(m, parseInt(/^P-(\d+)$/.exec(x.positionId)?.[1] ?? '0', 10)), 0)
+  const gone = await p.listRemovedPositions(areaId)   // a removed position keeps its number, so it is never reused
+  let n = [...positions, ...gone].reduce((m, x) => Math.max(m, parseInt(/^P-(\d+)$/.exec(x.positionId)?.[1] ?? '0', 10)), 0)
   const remember = new Map<string, Set<string>>()
   for (const a of d.assign) {
     const base = { employeeId: a.person.employeeId, incumbent: a.person.name, incumbentEmail: a.person.email, currentGrade: a.person.grade, status: 'Filled' as const, previousIncumbent: '', vacantSince: null, ...(a.person.orgCode ? { orgCode: a.person.orgCode } : {}) }

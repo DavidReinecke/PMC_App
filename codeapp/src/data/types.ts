@@ -24,6 +24,7 @@ export interface Position {
   incumbentEmail: string
   previousIncumbent: string
   supervisorId: string | null   // Position.id of the supervisor position. With no supervisor the position is a top position only when isTop is true, otherwise it is unassigned.
+  removed?: boolean             // Removed from the organization by a data administrator. Hidden everywhere except the Removed positions list, where it can be restored. Needs a new column on Positions.
   customTitle?: string          // Shown instead of the OPM position title (title) when set. Belongs to the position. Needs a new column on Positions.
   isTop?: boolean               // Marked as a top position (reports to no one). Needs a new column on Positions.
   fundingStatus: FundingStatus

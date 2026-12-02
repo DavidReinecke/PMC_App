@@ -217,3 +217,10 @@ A submitted selection has two steps: the requestor (marked Approved automaticall
 
 ## PMC history
 Requests and selection approvals each have **Open** and **History** views. Open holds only what is still waiting on the PMC or an approver. Approved, returned, withdrawn and cancelled items move to History, which has search, an outcome filter and a date range (and Only mine for requests).
+
+## Removing vacant positions
+- A data administrator can remove a position that is no longer wanted: open a **vacant** position (org chart or Table of Organization) and choose **Remove position**. It disappears from the org chart, the Table of Organization, the vacancy lists and the roster import's vacant matches. There is no restore; add a new position if it is needed again.
+- The row is not deleted. It is marked removed (Dataverse column `wfp_removed`, Yes/No on Positions) so hiring and request history stays intact. Dataverse would refuse a real delete anyway once other rows point to the position.
+- Removal is refused, with the reason, when the position is filled, still has positions reporting to it, has a hiring action in progress (anything except Cancelled), has a PMC request waiting, has a pending incumbent change request, or has a detail.
+- Position numbers are never reused: the roster import numbers new positions after the highest P-number, removed ones included.
+- Dataverse needs the `wfp_removed` column. `tools/add-columns.txt` adds it (safe to repeat). Before it exists the app still loads, but Remove shows the missing-column message.

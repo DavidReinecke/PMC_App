@@ -93,6 +93,27 @@ export async function setOrgCode(p: DataProvider, pos: Position, code: string, r
   return p.updatePosition(pos.id, { orgCode: c })
 }
 
+/**
+ * Remove a vacant position from the organization. Only a data administrator can. The row is kept and marked removed,
+ * not deleted, so history stays intact. It cannot be brought back; add a new position instead. A position with people or open work
+ * attached is refused, with the reason, so nothing is left pointing at a position that has disappeared.
+ */
+export async function removePosition(p: DataProvider, pos: Position, positions: Position[], roles: { role: RoleName }[]): Promise<Position> {
+  need(roles.some((r) => r.role === 'Data administrator'), 'Only a data administrator can remove a position.')
+  need(pos.status === 'Vacant', `${pos.positionId} is filled. Vacate it first, then remove it.`)
+  const reports = positions.filter((x) => x.supervisorId === pos.id)
+  need(!reports.length, `${reports.length} position${reports.length > 1 ? 's report' : ' reports'} to ${pos.positionId} (${reports.slice(0, 3).map((x) => x.positionId).join(', ')}${reports.length > 3 ? ', …' : ''}). Move ${reports.length > 1 ? 'them' : 'it'} to another supervisor first.`)
+  const [hiring, requests, updates, details] = await Promise.all([p.listHiringActions(pos.areaId), p.listRequests(pos.areaId), p.listIncumbentUpdates(pos.areaId), p.listDetails(pos.areaId)])
+  const ha = hiring.find((h) => h.positionId === pos.id && h.stage !== 'Cancelled')
+  need(!ha, `${pos.positionId} has a hiring action in progress (${ha?.actionId}, ${ha?.stage}). Cancel it first.`)
+  const rq = requests.find((r) => r.positionId === pos.id && r.status === 'Submitted')
+  need(!rq, `${pos.positionId} has a PMC request waiting for review (${rq?.requestId}). Wait for the decision or have it withdrawn.`)
+  const up = updates.find((u) => u.positionId === pos.id && u.status === 'Pending')
+  need(!up, `${pos.positionId} has an incumbent change request waiting (${up?.updateId}). Apply or reject it first.`)
+  need(!details.some((d) => d.homePositionId === pos.id || d.detailedToId === pos.id), `Someone is detailed to or from ${pos.positionId}. Remove the detail first.`)
+  return p.updatePosition(pos.id, { removed: true })
+}
+
 export async function setCustomTitle(p: DataProvider, pos: Position, title: string, roles: { role: RoleName }[]): Promise<Position> {
   need(roles.some((r) => r.role === 'Data administrator'), 'Only a data administrator can change a position’s title.')
   const t = title.trim()

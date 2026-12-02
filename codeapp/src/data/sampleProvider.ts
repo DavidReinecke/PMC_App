@@ -38,7 +38,8 @@ export function createSampleProvider(user: Person, roles: RoleAssignment[]): Dat
     listUnits: (areaId) => delay(copy(units.filter((u) => u.areaId === areaId))),
     updateUnit: (id, patch) => update(units, id, patch),
 
-    listPositions: (a) => inArea(positions, a),
+    listPositions: (a) => delay(copy(positions.filter((p) => p.areaId === a && !p.removed))),
+    listRemovedPositions: (a) => delay(copy(positions.filter((p) => p.areaId === a && p.removed))),
     createPosition: (p) => create(positions, 'P', p),
     updatePosition: (id, patch) => update(positions, id, patch),
 

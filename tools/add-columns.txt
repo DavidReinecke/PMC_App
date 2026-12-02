@@ -36,6 +36,7 @@ $Columns = @(
   @('wfp_unit',            'wfp_rosterorgcodes',   'Roster org codes',   400, 'Org codes from the weekly roster that belong to this unit, separated by spaces'),
   @('wfp_position',        'wfp_customtitle',      'Custom title',       120, 'Shown on the org chart and tables instead of the OPM position title. Belongs to the position'),
   @('wfp_position',        'wfp_istop',            'Top position',       'bool', 'Yes for the top of the organization. A position with no supervisor that is not a top position is unassigned and is left off the org chart'),
+  @('wfp_position',        'wfp_removed',          'Removed',            'bool', 'Yes when a data administrator removed the vacant position. It is hidden in the app and can be restored'),
   @('wfp_hiringaction',    'wfp_dutylocation',     'Duty location',      120, 'Where the selectee will work, given by the requestor with the selection'),
   @('wfp_hiringaction',    'wfp_incentives',       'Hiring incentives promised', 1000, 'Incentives promised to the selectee, for approval. None when there are none'),
   @('wfp_position',        'wfp_orgcode',          'Org code',           11, 'Org code from the weekly roster Org column, for example WFNR9130000. Set by the roster import'),
