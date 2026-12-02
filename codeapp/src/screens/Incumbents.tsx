@@ -1,34 +1,31 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { IncumbentUpdate, Position, UpdateType } from '@/data/types'
 import { decideIncumbentUpdate, submitIncumbentUpdate } from '@/data/services'
-import { descendantIds } from '@/data/access'
 import { Field, Modal, Tag, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 const TONE = { Pending: 'info', Applied: 'ok', Rejected: 'bad' } as const
 
-export default function Incumbents(c: Ctx) {
+export default function Incumbents(c: Ctx & { prefill?: string | null; onPrefillUsed?: () => void }) {
   const { data: rows, reload } = useLoad(() => c.provider.listIncumbentUpdates(c.areaId), [c.areaId], [] as IncumbentUpdate[])
   const [show, setShow] = useState<'Pending' | 'All'>('Pending')
   const [sel, setSel] = useState<IncumbentUpdate | null>(null)
   const [adding, setAdding] = useState(false)
   const pos = (id: string) => c.positions.find((p) => p.id === id)
-  const shown = rows.filter((r) => show === 'All' || r.status === 'Pending').sort((a, b) => b.createdOn.localeCompare(a.createdOn))
+  // Everyone can ask for a change. Only data administrators see everyone's requests; others see their own.
+  const shown = rows.filter((r) => (c.access.isDA || r.requestedByEmail === c.user.email) && (show === 'All' || r.status === 'Pending')).sort((a, b) => b.createdOn.localeCompare(a.createdOn))
   async function done(msg: string) { await reload(); await c.reload(); c.notify(msg); setSel(null); setAdding(false) }
 
-  // Supervisors can ask about positions in their own reporting line. Chiefs and data administrators can use any position.
-  const choices = useMemo(() => {
-    if (c.access.canEditInc) return c.positions
-    const mine = new Set(c.positions.filter((p) => p.incumbentEmail === c.user.email).map((p) => p.id))
-    const ids = descendantIds(mine, c.positions); mine.forEach((m) => ids.delete(m))
-    return c.positions.filter((p) => ids.has(p.id))
-  }, [c.positions, c.access.canEditInc, c.user.email])
+  // Anyone can ask about any position. A data administrator reviews every request.
+  const choices = c.positions
+  const [pre, setPre] = useState('')
+  useEffect(() => { if (c.prefill) { setPre(c.prefill); setAdding(true); c.onPrefillUsed?.() } }, [c.prefill]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="page">
       <div className="filters">
         <div className="seg">{(['Pending', 'All'] as const).map((s) => <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>{s}</button>)}</div>
         <span className="mute">{shown.length} updates</span>
-        {c.access.canDetail && <button className="btn pri push" onClick={() => setAdding(true)}>Request an update</button>}
+        <button className="btn pri push" onClick={() => { setPre(''); setAdding(true) }}>Request an update</button>
       </div>
       <div className="tablewrap">
         <table>
@@ -45,7 +42,7 @@ export default function Incumbents(c: Ctx) {
         </table>
       </div>
       {sel && <Decide c={c} u={sel} pos={pos(sel.positionId)} onClose={() => setSel(null)} onDone={done} />}
-      {adding && <NewUpdate c={c} choices={choices} onClose={() => setAdding(false)} onDone={done} />}
+      {adding && <NewUpdate c={c} choices={choices} initialPos={pre} onClose={() => setAdding(false)} onDone={done} />}
     </div>
   )
 }
@@ -67,14 +64,14 @@ function Decide({ c, u, pos, onClose, onDone }: { c: Ctx; u: IncumbentUpdate; po
       </dl>
       <h3 className="h3">Reason</h3><p className="memo">{u.reason}</p>
       {u.comment && <><h3 className="h3">Decision comment · {u.decidedBy}, {fmtDate(u.decidedOn)}</h3><p className="memo">{u.comment}</p></>}
-      {u.status === 'Pending' && c.access.canEditInc && pos && (
+      {u.status === 'Pending' && c.access.isDA && pos && (
         <>
           {u.type !== 'Vacate' && <Field label="New incumbent’s Employee Common Id (required to apply)"><input inputMode="numeric" value={empId} onChange={(e) => setEmpId(e.target.value)} /></Field>}
           <Field label="Comment (required to reject)" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           {a.err && <div className="err">{a.err}</div>}
           <div className="row">
-            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => decideIncumbentUpdate(c.provider, u, pos, true, comment, actor, empId))) onDone(`${u.updateId} applied to ${pos.positionId}.`) }}>Apply</button>
-            <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => decideIncumbentUpdate(c.provider, u, pos, false, comment, actor))) onDone(`${u.updateId} rejected.`) }}>Reject</button>
+            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => decideIncumbentUpdate(c.provider, u, pos, true, comment, actor, c.roles, empId))) onDone(`${u.updateId} applied to ${pos.positionId}.`) }}>Apply</button>
+            <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => decideIncumbentUpdate(c.provider, u, pos, false, comment, actor, c.roles))) onDone(`${u.updateId} rejected.`) }}>Reject</button>
           </div>
         </>
       )}
@@ -82,9 +79,10 @@ function Decide({ c, u, pos, onClose, onDone }: { c: Ctx; u: IncumbentUpdate; po
   )
 }
 
-function NewUpdate({ c, choices, onClose, onDone }: { c: Ctx; choices: Position[]; onClose: () => void; onDone: (m: string) => void }) {
-  const [posId, setPosId] = useState('')
-  const [type, setType] = useState<UpdateType>('Fill')
+function NewUpdate({ c, choices, initialPos, onClose, onDone }: { c: Ctx; choices: Position[]; initialPos: string; onClose: () => void; onDone: (m: string) => void }) {
+  const init = choices.find((x) => x.id === initialPos)
+  const [posId, setPosId] = useState(init?.id ?? '')
+  const [type, setType] = useState<UpdateType>(init ? (init.status === 'Vacant' ? 'Fill' : 'Change incumbent') : 'Fill')
   const [name, setName] = useState(''); const [email, setEmail] = useState('')
   const [eff, setEff] = useState(''); const [reason, setReason] = useState('')
   const a = useAction()

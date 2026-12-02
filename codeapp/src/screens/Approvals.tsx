@@ -1,36 +1,67 @@
 import { useState } from 'react'
 import type { HiringAction, SelectionStep } from '@/data/types'
 import type { PositionRequest } from '@/data/types'
-import { POST_STAGES, canDecide, canWorkAction, decideStep, groupLabel } from '@/data/services'
+import { canDecide, canWorkAction, decideStep, groupLabel } from '@/data/services'
 import { Tag, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 import { displayTitle } from '@/data/titles'
 
 const TONE = { Waiting: 'mute', Pending: 'warn', Approved: 'ok', Returned: 'bad' } as const
+
+type Outcome = 'Approved' | 'Returned' | 'Cancelled'
+/** How a finished selection ended: its last round was approved, or returned, or the announcement was cancelled. */
+function outcomeOf(h: HiringAction, steps: SelectionStep[]): Outcome {
+  if (h.stage === 'Cancelled') return 'Cancelled'
+  const latest = steps.reduce((m, s) => Math.max(m, s.round), 1)
+  return steps.some((s) => s.round === latest && s.decision === 'Returned') ? 'Returned' : 'Approved'
+}
+const lastDecided = (steps: SelectionStep[]) => steps.reduce((m, s) => (s.decidedOn && s.decidedOn > m ? s.decidedOn : m), '')
 
 export default function Approvals(c: Ctx) {
   const { data, reload } = useLoad(async () => {
     const [h, s, r] = await Promise.all([c.provider.listHiringActions(c.areaId), c.provider.listSteps(c.areaId), c.provider.listRequests(c.areaId)])
     return { h, s, r }
   }, [c.areaId], { h: [] as HiringAction[], s: [] as SelectionStep[], r: [] as PositionRequest[] })
-  const [mineOnly, setMineOnly] = useState(false)
-  // Once a selection is fully approved it moves to Onboarding on the Vacancies & Hiring tab and leaves this list
-  const actions = data.h.filter((h) => h.stage !== 'Cancelled' && !POST_STAGES.includes(h.stage) && data.s.some((s) => s.actionId === h.id))
+  const [view, setView] = useState<'open' | 'mine' | 'history'>('open')
+  const [q, setQ] = useState(''); const [outcome, setOutcome] = useState<'All outcomes' | Outcome>('All outcomes')
+  const [from, setFrom] = useState(''); const [to, setTo] = useState('')
+  const stepsOf = (h: HiringAction) => data.s.filter((s) => s.actionId === h.id)
+  const withSteps = data.h.filter((h) => data.s.some((s) => s.actionId === h.id))
+  // Open means still waiting on an approver. Once every step is done, approved or returned, it moves to History.
+  const isOpen = (h: HiringAction) => h.stage === 'Selection approval' && stepsOf(h).some((s) => s.decision === 'Pending' || s.decision === 'Waiting')
   const decidable = (s: SelectionStep) => {
     const h = data.h.find((x) => x.id === s.actionId)
     return canDecide(s, c.roles, !!h && canWorkAction(h, data.r, c.user.email, c.roles))
   }
-  const shown = actions.filter((h) => !mineOnly || data.s.some((s) => s.actionId === h.id && decidable(s)))
+  const open = withSteps.filter(isOpen)
+  const shownOpen = open.filter((h) => view !== 'mine' || stepsOf(h).some(decidable))
+  const history = withSteps.filter((h) => !isOpen(h)).filter((h) => {
+    const st = stepsOf(h), o = outcomeOf(h, st), d = lastDecided(st), pos = c.positions.find((x) => x.id === h.positionId)
+    return (outcome === 'All outcomes' || o === outcome) && (!from || d >= from) && (!to || d <= to) &&
+      (!q || `${h.actionId} ${h.candidate} ${pos?.title ?? ''} ${pos?.customTitle ?? ''} ${pos?.unitName ?? ''} ${st.map((x) => `${x.decidedBy} ${x.comment}`).join(' ')}`.toLowerCase().includes(q.toLowerCase()))
+  }).sort((x, y) => lastDecided(stepsOf(y)).localeCompare(lastDecided(stepsOf(x))))
   const waiting = data.s.filter(decidable).length
   async function changed(msg: string) { await reload(); await c.reload(); c.notify(msg) }
+  const shown = view === 'history' ? history : shownOpen
 
   return (
     <div>
       <div className="filters">
-        <div className="seg">{[false, true].map((v) => <button key={String(v)} className={mineOnly === v ? 'on' : ''} onClick={() => setMineOnly(v)}>{v ? `Waiting on me (${waiting})` : 'All selections'}</button>)}</div>
+        <div className="seg">
+          <button className={view === 'open' ? 'on' : ''} onClick={() => setView('open')}>Open ({open.length})</button>
+          <button className={view === 'mine' ? 'on' : ''} onClick={() => setView('mine')}>Waiting on me ({waiting})</button>
+          <button className={view === 'history' ? 'on' : ''} onClick={() => setView('history')}>History</button>
+        </div>
+        {view === 'history' && <>
+          <input className="search" placeholder="Search action, candidate, position, approver or comment" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value as 'All outcomes' | Outcome)}>{['All outcomes', 'Approved', 'Returned', 'Cancelled'].map((o) => <option key={o}>{o}</option>)}</select>
+          <label className="inl">From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="inl">To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+          {(q || from || to || outcome !== 'All outcomes') && <button className="btn small" onClick={() => { setQ(''); setFrom(''); setTo(''); setOutcome('All outcomes') }}>Clear</button>}
+        </>}
         <span className="mute">{shown.length} selections</span>
       </div>
-      {shown.map((h) => <Card key={h.id} c={c} h={h} steps={data.s.filter((s) => s.actionId === h.id)} decidable={decidable} onChanged={changed} />)}
-      {!shown.length && <div className="coming"><p className="mute">No selections to show.</p></div>}
+      {shown.map((h) => <Card key={h.id} c={c} h={h} steps={stepsOf(h)} decidable={decidable} onChanged={changed} />)}
+      {!shown.length && <div className="coming"><p className="mute">{view === 'history' ? 'No past selections match.' : 'Nothing is waiting for approval. Finished selections are under History.'}</p></div>}
     </div>
   )
 }

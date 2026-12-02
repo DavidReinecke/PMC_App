@@ -12,11 +12,19 @@ const blank: RequestDraft = { type: 'Advertise vacancy', positionId: null, unitI
 
 export default function PmcRequests(c: Ctx) {
   const { data: rows, reload } = useLoad(() => c.provider.listRequests(c.areaId), [c.areaId], [] as PositionRequest[])
-  const [status, setStatus] = useState<'Open' | 'All'>('Open')
+  const [status, setStatus] = useState<'Open' | 'History'>('Open')
+  const [q, setQ] = useState(''); const [outcome, setOutcome] = useState('All outcomes'); const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [onlyMine, setOnlyMine] = useState(false)
   const [sel, setSel] = useState<PositionRequest | null>(null)
   const [form, setForm] = useState<{ draft: RequestDraft; existing?: PositionRequest } | null>(null)
   const posName = (id: string | null) => { const p = c.positions.find((x) => x.id === id); return p ? `${p.positionId} · ${p.title}${p.unitName ? ` · ${p.unitName}` : ''}` : '—' }
-  const shown = useMemo(() => rows.filter((r) => status === 'All' || r.status === 'Submitted' || r.status === 'Returned').sort((a, b) => b.requestDate.localeCompare(a.requestDate)), [rows, status])
+  // Open = waiting for the PMC. Once decided (approved, returned or withdrawn) a request moves to History.
+  const shown = useMemo(() => rows.filter((r) => {
+    if (status === 'Open') return r.status === 'Submitted'
+    const d = r.decidedOn ?? r.requestDate
+    return r.status !== 'Submitted' && (outcome === 'All outcomes' || (STATUS_LABEL[r.status] ?? r.status) === outcome) && (!from || d >= from) && (!to || d <= to) &&
+      (!onlyMine || isRequestOwner(r, c.user.email)) &&
+      (!q || `${r.requestId} ${r.proposedTitle} ${posName(r.positionId)} ${r.requestedBy} ${r.decidedBy} ${r.pmcComment} ${r.justification}`.toLowerCase().includes(q.toLowerCase()))
+  }).sort((a, b) => (status === 'History' ? (b.decidedOn ?? b.requestDate).localeCompare(a.decidedOn ?? a.requestDate) : b.requestDate.localeCompare(a.requestDate))), [rows, status, q, outcome, from, to, onlyMine]) // eslint-disable-line react-hooks/exhaustive-deps
   const sub = rows.filter((r) => r.status === 'Submitted')
   const oldest = sub.reduce((m, r) => Math.max(m, daysSince(r.requestDate)), 0)
   const mine = (r: PositionRequest) => isRequestOwner(r, c.user.email)
@@ -31,7 +39,15 @@ export default function PmcRequests(c: Ctx) {
         <Stat label="Approved" value={rows.filter((r) => r.status === 'Cleared').length} tone="ok" />
       </div>
       <div className="filters">
-        <div className="seg">{(['Open', 'All'] as const).map((s) => <button key={s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>{s}</button>)}</div>
+        <div className="seg">{(['Open', 'History'] as const).map((s) => <button key={s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>{s === 'Open' ? `Open (${sub.length})` : 'History'}</button>)}</div>
+        {status === 'History' && <>
+          <input className="search" placeholder="Search request, position, requestor, approver or notes" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>{['All outcomes', 'Approved', 'Returned', 'Withdrawn'].map((o) => <option key={o}>{o}</option>)}</select>
+          <label className="inl">From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="inl">To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+          <label className="inl"><input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} /> Only mine</label>
+          {(q || from || to || onlyMine || outcome !== 'All outcomes') && <button className="btn small" onClick={() => { setQ(''); setFrom(''); setTo(''); setOnlyMine(false); setOutcome('All outcomes') }}>Clear</button>}
+        </>}
         <span className="mute">{shown.length} requests</span>
         {c.access.canRequest && <button className="btn pri push" onClick={() => setForm({ draft: blank })}>New request</button>}
       </div>
@@ -46,7 +62,7 @@ export default function PmcRequests(c: Ctx) {
                 <td><PriorityTag approved={null} requested={r.priority} /></td><td>{r.requestedBy}</td><td>{fmtDate(r.requestDate)}</td><td><Tag tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status] ?? r.status}</Tag></td>
               </tr>
             ))}
-            {!shown.length && <tr><td colSpan={7} className="empty">No requests to show.</td></tr>}
+            {!shown.length && <tr><td colSpan={7} className="empty">{status === 'Open' ? 'No requests are waiting for the PMC. Decided requests are under History.' : 'No past requests match.'}</td></tr>}
           </tbody>
         </table>
       </div>

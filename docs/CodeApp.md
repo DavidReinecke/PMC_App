@@ -210,3 +210,10 @@ All new columns are created by `tools/add-columns.txt`: Positions `Custom title`
 ## Selection approval steps
 A submitted selection has two steps: the requestor (marked Approved automatically when they submit, so they never approve their own selection) and the final approver for the grade (GW11+ approver or GS/GW 10- approver), who is Pending. There is no Budget step. Selections routed before this change keep their three steps and finish as before.
 - Fully approved selections leave the PMC tab's Selection approvals list and appear under Onboarding on the Vacancies & Hiring tab. Returned selections stay visible.
+
+## Incumbent change requests
+- Anyone can ask for an incumbent change: the position drawer has **Request an incumbent change** (it opens the Incumbents tab with the position filled in), or use **Request an update** on the Incumbents tab. Requestors see only their own requests. Only data administrators see all requests and can apply or reject them (the data administrator enters the new person's Employee Common Id to apply).
+- Emails: `WFP - Incumbent update requested` (to the data administrators) and `WFP - Incumbent update decided` (to the requestor), created by `tools/create-flows.txt`.
+
+## PMC history
+Requests and selection approvals each have **Open** and **History** views. Open holds only what is still waiting on the PMC or an approver. Approved, returned, withdrawn and cancelled items move to History, which has search, an outcome filter and a date range (and Only mine for requests).

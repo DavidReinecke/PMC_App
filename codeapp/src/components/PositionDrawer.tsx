@@ -18,11 +18,12 @@ interface Props {
   /** Data administrators only. An empty title goes back to the OPM position title. */
   onSetCustomTitle?: (p: Position, title: string) => Promise<void>
   onSetOrgCode?: (p: Position, code: string) => Promise<void>
+  onRequestUpdate?: (p: Position) => void
 }
 
 const daysSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 86400000)) : 0)
 
-export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle, onSetOrgCode }: Props) {
+export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle, onSetOrgCode, onRequestUpdate }: Props) {
   const vac = p.status === 'Vacant'
   const reports = all.filter((x) => x.supervisorId === p.id).sort((a, b) => a.positionId.localeCompare(b.positionId))
   const sibs = p.supervisorId ? all.filter((x) => x.supervisorId === p.supervisorId).sort((a, b) => a.positionId.localeCompare(b.positionId)) : [p]
@@ -159,8 +160,8 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
       {!editing && access.canEditInc && (
         <div className="df"><button className="btn pri" onClick={() => { setName(vac ? '' : p.incumbent); setEmail(vac ? '' : p.incumbentEmail); setEmpId(vac ? '' : p.employeeId ?? ''); setEditing(true) }}>{vac ? 'Fill position' : 'Edit incumbent'}</button></div>
       )}
-      {!editing && !access.canEditInc && access.canDetail && (
-        <div className="df"><button className="btn pri" disabled title="Incumbent update requests arrive with the next screens">Request an update</button></div>
+      {!editing && !access.canEditInc && onRequestUpdate && (
+        <div className="df"><button className="btn pri" onClick={() => onRequestUpdate(p)}>Request an incumbent change</button></div>
       )}
     </aside>
   )

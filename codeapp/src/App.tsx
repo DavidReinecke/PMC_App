@@ -60,6 +60,7 @@ export default function App() {
   const [allRoles, setRoles] = useState<RoleAssignment[]>([])
   const [roleKey, setRoleKey] = useState('')   // which role they are acting as. Empty means their highest role.
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [incPrefill, setIncPrefill] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [dark, setDark] = useState(() => !window.matchMedia?.('(prefers-color-scheme: light)').matches)
 
@@ -219,12 +220,12 @@ export default function App() {
           {tab === 'vac' && <Vacancies {...ctx} />}
           {tab === 'labor' && <Labor {...ctx} />}
           {tab === 'pmc' && <Pmc {...ctx} />}
-          {tab === 'inc' && <Incumbents {...ctx} />}
+          {tab === 'inc' && <Incumbents {...ctx} prefill={incPrefill} onPrefillUsed={() => setIncPrefill(null)} />}
           {tab === 'roles' && access.isDA && <Roles {...ctx} />}
           {tab === 'roster' && access.isDA && <RosterImport {...ctx} />}
         </section>
         {showDrawer && selected && (
-          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetOrgCode={changeOrgCode} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} />
+          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetOrgCode={changeOrgCode} onRequestUpdate={(p) => { setIncPrefill(p.id); setSelectedId(null); setTab('inc') }} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} />
         )}
       </main>
       <LoadingOverlay />

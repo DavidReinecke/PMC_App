@@ -62,7 +62,8 @@ export async function submitIncumbentUpdate(p: DataProvider, pos: Position, d: {
   })
 }
 
-export async function decideIncumbentUpdate(p: DataProvider, u: IncumbentUpdate, pos: Position, apply: boolean, comment: string, actor: Actor, employeeId = '') {
+export async function decideIncumbentUpdate(p: DataProvider, u: IncumbentUpdate, pos: Position, apply: boolean, comment: string, actor: Actor, roles: { role: RoleName }[], employeeId = '') {
+  need(roles.some((r) => r.role === 'Data administrator'), 'Only a data administrator can apply or reject an incumbent update.')
   need(u.status === 'Pending', 'This update was already decided.')
   if (!apply) need(comment.trim(), 'Enter a comment when rejecting.')
   if (apply) await applyIncumbent(p, pos, u.type === 'Vacate' ? null : { name: u.newIncumbent, email: u.newIncumbentEmail, employeeId }, actor)
