@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { EmploymentType, PayPlan, Position } from '@/data/types'
-import { applyRosterImport, parseRoster, planImport, type ImportResult, type NewAssignment, type ParsedRoster, type RosterPerson } from '@/data/roster'
+import { applyRosterImport, parseRoster, planImport, tenureLabel, type ImportResult, type NewAssignment, type ParsedRoster, type RosterPerson } from '@/data/roster'
 import { invalidSupervisors, normId } from '@/data/services'
 import { rosterPrefix } from '@/config'
 import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
@@ -76,7 +76,11 @@ export default function RosterImport(c: Ctx) {
   const skipped = newList.filter((n) => drafts[n.person.employeeId]?.mode === 'skip')
   const ready = newList.filter((n) => drafts[n.person.employeeId] && complete(drafts[n.person.employeeId]))
   const updates = (plan?.updates ?? []).filter((u) => updOn.has(u.position.id))
-  const vacList = (plan?.missing ?? []).filter((p) => vacate.has(p.id))
+  // Filled positions whose person is not on the roster: those with an id that is not on it, and those with no id and no match
+  const noMatch = (plan?.matches ?? []).filter((m) => !m.person && !byRosterId.get(normId(typedIds[m.position.id] ?? ''))).map((m) => m.position)
+  const vacPool = [...(plan?.missing ?? []), ...noMatch]
+  const vacList = vacPool.filter((p) => vacate.has(p.id))
+  const vacIds = new Set(vacList.map((p) => p.id))
   const total = updates.length + idsToSet.length + vacList.length + ready.length
 
   const toggle = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n }
@@ -84,7 +88,7 @@ export default function RosterImport(c: Ctx) {
 
   async function apply() {
     if (!plan) return
-    if (!window.confirm(`Apply the roster import?\n\n${updates.length} updated, ${idsToSet.length} Employee Common Ids set, ${ready.length} people added to the TO, ${vacList.length} positions vacated.`)) return
+    if (!window.confirm(`Apply the roster import?\n\n${updates.length} updated, ${idsToSet.length} Employee Common Ids set, ${ready.length} people added to the TO, ${vacList.length} positions made vacant.`)) return
     const assign: NewAssignment[] = ready.map((n) => { const d = drafts[n.person.employeeId]; return { person: n.person, mode: d.mode === 'fill' ? 'fill' as const : 'create' as const, fillPositionId: d.fillPositionId, title: d.title, unitId: d.unitId, supervisorId: d.supervisorId ?? null, payPlan: d.payPlan, grade: d.grade, employmentType: d.employmentType } })
     let res: ImportResult | null = null
     const ok = await a.run(async () => { res = await applyRosterImport(c.provider, c.areaId, { updates, ids: idsToSet, vacate: vacList, assign, rememberUnits: remember }, c.positions, c.units, { name: c.user.name, email: c.user.email }, c.roles) })
@@ -93,7 +97,7 @@ export default function RosterImport(c: Ctx) {
 
   // Existing positions a roster person can take: vacant ones, and filled ones that only lack an Employee Common Id
   const gettingId = new Set(idsToSet.map((x) => x.position.id))
-  const candidates = c.positions.filter((p) => (p.status === 'Vacant' || !p.employeeId) && !gettingId.has(p.id)).sort((x, y) => x.positionId.localeCompare(y.positionId))
+  const candidates = c.positions.filter((p) => (p.status === 'Vacant' || !p.employeeId || vacIds.has(p.id)) && !gettingId.has(p.id)).sort((x, y) => x.positionId.localeCompare(y.positionId))
   const chosenBy = new Map(Object.entries(drafts).filter(([, d]) => d.mode === 'fill' && d.fillPositionId).map(([k, d]) => [d.fillPositionId, k]))
 
   return (
@@ -116,11 +120,11 @@ export default function RosterImport(c: Ctx) {
             <div className="ch"><h2>Updates to people already on the TO <span className="mute">({plan.updates.length})</span></h2><span className="mute small">{plan.unchanged} people are already up to date</span></div>
             {!plan.updates.length ? <p className="mute">Nothing to update.</p> : (
               <div className="tablewrap"><table>
-                <thead><tr><th /><th>Position</th><th>Person</th><th>Changes</th></tr></thead>
+                <thead><tr><th /><th>Position</th><th>Type</th><th>Person</th><th>Changes</th></tr></thead>
                 <tbody>{plan.updates.map((u) => (
                   <tr key={u.position.id}>
                     <td className="chk"><input type="checkbox" aria-label={`Apply updates for ${u.person.name}`} checked={updOn.has(u.position.id)} onChange={() => setUpdOn(toggle(updOn, u.position.id))} /></td>
-                    <td><span className="mono">{u.position.positionId}</span> {u.position.title}</td><td>{u.person.name}<span className="eid">ID {u.person.employeeId}</span></td>
+                    <td><span className="mono">{u.position.positionId}</span> {u.position.title}</td><td>{u.position.employmentType}</td><td>{u.person.name}<span className="eid">ID {u.person.employeeId}</span></td>
                     <td>{u.changes.map((ch) => <div key={ch.field}><b>{ch.field}</b>: {ch.from ? <>{ch.from} → </> : null}{ch.to}</div>)}</td>
                   </tr>))}</tbody>
               </table></div>)}
@@ -128,22 +132,23 @@ export default function RosterImport(c: Ctx) {
 
           {plan.matches.length > 0 && (
             <section className="card">
-              <div className="ch"><h2>People on the TO without an Employee Common Id <span className="mute">({plan.matches.length})</span></h2><span className="mute small">Nothing here changes until you tick it. Ticking replaces the email with the roster email.</span></div>
+              <div className="ch"><h2>People on the TO without an Employee Common Id <span className="mute">({plan.matches.length})</span></h2><span className="mute small">Nothing here changes until you tick it. Ticking a match replaces the email with the roster email. Where there is no roster match, you can instead tick “Remove … and show as vacant”.</span></div>
               <div className="tablewrap"><table>
-                <thead><tr><th /><th>Position</th><th>On the TO</th><th>Roster match</th></tr></thead>
+                <thead><tr><th /><th>Position</th><th>Type</th><th>On the TO</th><th>Roster match</th></tr></thead>
                 <tbody>{plan.matches.map((m) => {
                   const typed = typedIds[m.position.id] ?? ''
                   const found = !m.person && typed ? byRosterId.get(normId(typed)) : undefined
                   return (
                     <tr key={m.position.id}>
                       <td className="chk">{m.person && <input type="checkbox" aria-label={`Confirm ${m.person.name}`} checked={matchOn.has(m.position.id)} onChange={() => setMatchOn(toggle(matchOn, m.position.id))} />}</td>
-                      <td><span className="mono">{m.position.positionId}</span> {m.position.title}</td>
+                      <td><span className="mono">{m.position.positionId}</span> {m.position.title}</td><td>{m.position.employmentType}</td>
                       <td>{m.position.incumbent}<span className="eid">{m.position.incumbentEmail}</span></td>
                       <td>{m.person
                         ? <><b>{m.person.name}</b> <span className="mono">ID {m.person.employeeId}</span> <Tag tone={m.how === 'email' ? 'ok' : 'warn'}>{m.how === 'email' ? 'matched by email' : 'matched by name only'}</Tag><span className="eid">{m.person.orgDesc} · {m.person.grade}</span>{m.person.email && m.person.email !== m.position.incumbentEmail.toLowerCase() && <span className="eid none">Ticking this changes the email from {m.position.incumbentEmail || 'blank'} to {m.person.email}</span>}</>
                         : <><input className="idin" inputMode="numeric" placeholder="Type Employee Common Id" aria-label={`Employee Common Id for ${m.position.positionId}`} value={typed} onChange={(e) => setTypedIds({ ...typedIds, [m.position.id]: e.target.value })} />
                             {typed && (found ? <span className="eid">Roster: {found.name} · {found.orgDesc}{found.email && found.email !== m.position.incumbentEmail.toLowerCase() ? ` · email will change to ${found.email}` : ''}</span> : <span className="eid none">That id is not on the roster.</span>)}
-                            {!typed && <span className="eid none">No roster match found.</span>}</>}</td>
+                            {!typed && <span className="eid none">No roster match found.</span>}
+                            <label className="inl"><input type="checkbox" aria-label={`Remove incumbent of ${m.position.positionId}`} disabled={!!found} checked={!found && vacate.has(m.position.id)} onChange={() => setVacate(toggle(vacate, m.position.id))} /> Remove {m.position.incumbent || 'the incumbent'} and show {m.position.positionId} as vacant</label></>}</td>
                     </tr>)
                 })}</tbody>
               </table></div>
@@ -166,10 +171,10 @@ export default function RosterImport(c: Ctx) {
                     return [
                       <tr key={n.person.employeeId}>
                         <td>{n.person.name}<span className="eid">ID {n.person.employeeId}</span></td>
-                        <td>{n.person.title}<span className="eid">{n.person.orgDesc} · {n.person.grade}</span></td>
+                        <td>{n.person.title}<span className="eid">{n.person.orgDesc} · {n.person.grade}{n.person.tenure ? ` · ${tenureLabel(n.person.tenure)}` : ''}{n.person.supervisory ? ` · ${n.person.supervisory}` : ''}</span></td>
                         <td>{d.mode === 'skip' ? <><Tag tone="mute">Ignored</Tag> Not added this time</>
                           : complete(d)
-                          ? <><Tag tone="ok">Ready</Tag> {d.mode === 'fill' ? (() => { const t = c.positions.find((x) => x.id === d.fillPositionId); return t ? `Take ${t.positionId}${t.status === 'Filled' ? ` (replaces ${t.incumbent})` : ''}` : '' })() : `New position in ${unit?.name}`}<span className="eid">Reports to {boss ? positionLabel(boss) : 'no one (top position)'}</span></>
+                          ? <><Tag tone="ok">Ready</Tag> {d.mode === 'fill' ? (() => { const t = c.positions.find((x) => x.id === d.fillPositionId); return t ? `Take ${t.positionId} · ${t.employmentType}${t.status === 'Filled' ? (vacIds.has(t.id) ? ` (${t.incumbent} is removed first)` : ` (replaces ${t.incumbent})`) : ''}` : '' })() : `New ${d.employmentType} position in ${unit?.name}`}<span className="eid">Reports to {boss ? positionLabel(boss) : 'no one (top position)'}</span></>
                           : <Tag tone="warn">Needs assignment</Tag>}</td>
                         <td><button className="btn small" onClick={() => setOpen(isOpen ? '' : n.person.employeeId)}>{isOpen ? 'Close' : 'Assign…'}</button></td>
                       </tr>,
@@ -183,7 +188,7 @@ export default function RosterImport(c: Ctx) {
                                   <option value="">Choose…</option>
                                   {[...candidates].sort((x, y) => Number(y.unitId === n.suggestedUnitId) - Number(x.unitId === n.suggestedUnitId) || x.positionId.localeCompare(y.positionId)).map((v) => {
                                     const other = chosenBy.get(v.id)
-                                    return <option key={v.id} value={v.id} disabled={!!other && other !== n.person.employeeId}>{v.positionId} · {v.title} · {v.unitName} · {v.status === 'Vacant' ? 'Vacant' : `${v.incumbent} (no id)`}{other && other !== n.person.employeeId ? ' · chosen for someone else' : ''}</option>
+                                    return <option key={v.id} value={v.id} disabled={!!other && other !== n.person.employeeId}>{v.positionId} · {v.title} · {v.unitName} · {v.employmentType} · {v.status === 'Vacant' ? 'Vacant' : vacIds.has(v.id) ? `${v.incumbent} (removed in this import)` : `${v.incumbent} (no id)`}{other && other !== n.person.employeeId ? ' · chosen for someone else' : ''}</option>
                                   })}
                                 </select></label>
                               : <>
@@ -209,18 +214,20 @@ export default function RosterImport(c: Ctx) {
 
           {plan.missing.length > 0 && (
             <section className="card">
-              <div className="ch"><h2>On the TO but not on the roster <span className="mute">({plan.missing.length})</span></h2><span className="mute small">Tick the ones who have left so their positions become vacant</span></div>
+              <div className="ch"><h2>On the TO but not on the roster <span className="mute">({plan.missing.length})</span></h2>
+                <span className="mute small">Nothing is removed unless you tick it. Ticking removes the incumbent and shows the position as vacant.</span></div>
+              <div className="row"><button className="btn small" onClick={() => setVacate(new Set([...vacate, ...plan.missing.map((p) => p.id)]))}>Tick all</button><button className="btn small" onClick={() => setVacate(new Set([...vacate].filter((id) => !plan.missing.some((p) => p.id === id))))}>Clear all</button></div>
               <div className="tablewrap"><table>
-                <thead><tr><th>Vacate</th><th>Position</th><th>Incumbent</th></tr></thead>
+                <thead><tr><th>Remove incumbent</th><th>Position</th><th>Type</th><th>Incumbent</th></tr></thead>
                 <tbody>{plan.missing.map((p) => (
-                  <tr key={p.id}><td className="chk"><input type="checkbox" aria-label={`Vacate ${p.positionId}`} checked={vacate.has(p.id)} onChange={() => setVacate(toggle(vacate, p.id))} /></td>
-                    <td><span className="mono">{p.positionId}</span> {p.title}</td><td>{p.incumbent}<span className="eid">ID {p.employeeId}</span></td></tr>))}</tbody>
+                  <tr key={p.id}><td className="chk"><input type="checkbox" aria-label={`Remove incumbent of ${p.positionId}`} checked={vacate.has(p.id)} onChange={() => setVacate(toggle(vacate, p.id))} /></td>
+                    <td><span className="mono">{p.positionId}</span> {p.title}</td><td>{p.employmentType}</td><td>{p.incumbent}<span className="eid">ID {p.employeeId}</span></td></tr>))}</tbody>
               </table></div>
             </section>
           )}
 
           <div className="bulkbar">
-            <span><b>{total}</b> changes ready: {updates.length} updates, {idsToSet.length} ids set, {ready.length} added, {vacList.length} vacated</span>
+            <span><b>{total}</b> changes ready: {updates.length} updates, {idsToSet.length} ids set, {ready.length} added, {vacList.length} made vacant</span>
             {a.err && <span className="err">{a.err}</span>}
             <button className="btn pri push" disabled={!total || a.busy} onClick={apply}>Apply import</button>
           </div>

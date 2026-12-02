@@ -17,6 +17,8 @@ export interface RosterPerson {
   tenure: string          // PERM, TEMP or TERM
   supervisory: string
 }
+/** The roster's PERM / TEMP / TERM, spelled out */
+export const tenureLabel = (t: string) => ({ PERM: 'Permanent', TEMP: 'Temporary', TERM: 'Term' } as Record<string, string>)[t] ?? t
 export interface ParsedRoster { people: RosterPerson[]; totalRows: number; otherAreaRows: number; problems: string[] }
 
 const clean = (v: unknown) => (v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).trim())
@@ -157,11 +159,13 @@ export async function applyRosterImport(p: DataProvider, areaId: string, d: Impo
   for (const x of d.ids) checkId(x.person.employeeId, x.position.positionId, x.position.id)
   const vacantIds = new Set<string>()
   const idPositions = new Set(d.ids.map((x) => x.position.id))
+  const vacating = new Set(d.vacate.map((x) => x.id))
+  for (const v of d.vacate) need(!idPositions.has(v.id), `${v.positionId} cannot be vacated and also get an Employee Common Id in the same import.`)
   for (const a of d.assign) {
     need(a.title.trim(), `Enter a title for ${a.person.name}.`)
     if (a.mode === 'fill') {
       const v = positions.find((x) => x.id === a.fillPositionId)
-      need(v && (v.status === 'Vacant' || !v.employeeId), `Choose a vacant position, or one that has no Employee Common Id, for ${a.person.name}.`)
+      need(v && (v.status === 'Vacant' || !v.employeeId || vacating.has(v.id)), `Choose a vacant position, one that has no Employee Common Id, or one you are vacating in this import, for ${a.person.name}.`)
       need(!idPositions.has(v!.id), `${v!.positionId} already gets an Employee Common Id from a match in this import.`)
       need(!vacantIds.has(v!.id), `${v!.positionId} was chosen for two people.`)
       vacantIds.add(v!.id)
