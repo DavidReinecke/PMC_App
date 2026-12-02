@@ -25,7 +25,7 @@ export default function Incumbents(c: Ctx & { prefill?: string | null; onPrefill
       <div className="filters">
         <div className="seg">{(['Pending', 'All'] as const).map((s) => <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>{s}</button>)}</div>
         <span className="mute">{shown.length} updates</span>
-        <button className="btn pri push" onClick={() => { setPre(''); setAdding(true) }}>Request an update</button>
+        {c.access.canRequest && <button className="btn pri push" onClick={() => { setPre(''); setAdding(true) }}>Request an update</button>}
       </div>
       <div className="tablewrap">
         <table>

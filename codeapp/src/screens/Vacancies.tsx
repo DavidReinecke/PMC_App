@@ -1,6 +1,6 @@
 import { approvesGrade, approverRoleFor } from '@/data/access'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PRIORITIES, type FundingStatus, type HiringAction, type Priority, type PositionRequest, type SelectionStep, type Stage } from '@/data/types'
+import { PERSON_REQUEST_TYPES, PRIORITIES, type FundingStatus, type HiringAction, type Priority, type PositionRequest, type SelectionStep, type Stage } from '@/data/types'
 import { ADVANCE_STAGES, PRIORITY_RANK, SELECTION_STAGES, addHiringNote, cancelAnnouncement, effectivePriority, canWorkAction, groupLabel, isRequestOwner, recordDetail, requestForAction, returnedStep, setApprovedPriority, setEntryOnDuty, setPostStage, completeOnboarding, isOnboardingDone, enterOnDuty, isOnboarded, PRE_STAGES, POST_STAGES, POST_SETTABLE, setFunding, setStage, submitSelection, today } from '@/data/services'
 import { displayTitle } from '@/data/titles'
 import { Field, Modal, PriorityTag, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
@@ -16,7 +16,7 @@ function Recruitment(c: Ctx) {
     return { h, d, s }
   }, [c.areaId, c.positions], { h: [] as HiringAction[], d: [], s: [] as SelectionStep[] })
   const { data: reqs } = useLoad(() => c.provider.listRequests(c.areaId), [c.areaId, c.positions], [] as PositionRequest[])
-  const isMine = (h: HiringAction) => { const r = requestForAction(h, reqs); return !!r && isRequestOwner(r, c.user.email) }
+  const isMine = (h: HiringAction) => { const r = requestForAction(h, reqs); return c.roles.length === 0 && !!r && isRequestOwner(r, c.user.email) }
   const [scope, setScope] = useState<'all' | 'mine'>('all')
   const scopeSet = useRef(false)
   const [q, setQ] = useState('')
@@ -92,6 +92,8 @@ function ActionModal({ c, h, steps, details, dutyOptions, onClose, onChanged }: 
   const { data: reqs, loading } = useLoad(() => c.provider.listRequests(c.areaId), [c.areaId], [] as PositionRequest[])
   const editable = !loading && canWorkAction(h, reqs, c.user.email, c.roles)
   const owner = requestForAction(h, reqs)
+  // A detail or reassignment request already names the person and their email
+  useEffect(() => { if (owner?.personEmail && !candEmail) setCandEmail(owner.personEmail) }, [owner?.personEmail]) // eslint-disable-line react-hooks/exhaustive-deps
   const boss = c.positions.find((x) => x.id === p.supervisorId)
   const advance = ADVANCE_STAGES.includes(h.stage)
   const canSelect = SELECTION_STAGES.includes(h.stage)
@@ -288,7 +290,7 @@ function Onboarding(c: Ctx) {
     return { h, d, st }
   }, [c.areaId, c.positions], { h: [] as HiringAction[], d: [], st: [] as SelectionStep[] })
   const { data: reqs } = useLoad(() => c.provider.listRequests(c.areaId), [c.areaId, c.positions], [] as PositionRequest[])
-  const isMine = (h: HiringAction) => { const r = requestForAction(h, reqs); return !!r && isRequestOwner(r, c.user.email) }
+  const isMine = (h: HiringAction) => { const r = requestForAction(h, reqs); return c.roles.length === 0 && !!r && isRequestOwner(r, c.user.email) }
   const [scope, setScope] = useState<'all' | 'mine'>('all')
   const [q, setQ] = useState('')
   const [stage, setStageFilter] = useState('All stages')
@@ -329,7 +331,7 @@ function Onboarding(c: Ctx) {
                 <td className="mono">{h.actionId}</td><td>{p ? displayTitle(p) : ''}</td><td>{p?.unitName}</td><td>{p ? `${p.payPlan}-${p.grade}` : ''}</td>
                 <td>{requestForAction(h, reqs)?.requestedBy ?? '—'}</td>
                 <td>{h.candidate}<div className="mute small">{h.proposedGrade}</div></td><td>{h.dutyLocation || '—'}</td>
-                <td><Tag tone={STAGE_TONE[h.stage]}>{h.stage}</Tag>{onb && <> <Tag tone="ok">On duty</Tag></>}</td>
+                <td><Tag tone={STAGE_TONE[h.stage]}>{h.stage}</Tag>{onb && <> <Tag tone="ok">On duty</Tag></>}{(() => { const t = requestForAction(h, reqs)?.type; return t && PERSON_REQUEST_TYPES.includes(t) ? <div className="mute small">{t}</div> : null })()}</td>
                 <td>{h.entryOnDuty ? <>{fmtDate(h.entryOnDuty)}<div className="mute small">{onb ? '' : until(h.entryOnDuty)}</div></> : <span className="mute">Not set</span>}</td>
               </tr>) })}
             {!rows.length && <tr><td colSpan={10} className="empty">{hist ? 'No onboarding has been marked complete yet.' : scope === 'mine' ? 'None of your selections is waiting to onboard. Switch to All to see everyone\'s.' : 'Nobody is onboarding yet. A selection shows here once every approver has approved it.'}</td></tr>}

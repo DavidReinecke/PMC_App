@@ -240,3 +240,8 @@ Incentives are entered with the selection and shown to approvers on the Approval
 - Dataverse needs two Request type choices (`Fill with detailer` 100000002, `Non-competitive reassignment` 100000003) and two Position Request text columns, `wfp_personname` and `wfp_personemail`. `tools/add-columns.txt` adds them.
 - The "approved, submit in HRSD" email (flow 4) only fires for Advertise vacancy requests. Submitted and returned emails cover all types.
 
+## Detail and reassignment tracking, and role-scoped actions
+- Approving a **Fill with detailer** or **Non-competitive reassignment** request opens a hiring action already at **Selection approved**, with the person as selectee. It appears under Onboarding on the Vacancies & Hiring tab (tagged with the request type) so HR can track the paperwork and entry on duty date. The requestor gets the HRSD email (flow 4). Approval is refused if the position already has a hiring action in progress.
+- When HR enters the person on duty, the sign-in email is filled in from the request.
+- **Acting as a role shows only that role's actions.** Requestor actions (new request, edit, withdraw, backup, reassign, moving your own hiring action, requesting an incumbent change) are available only when acting as **Requestor**. Acting as an approver, PMC member, Budget or HR shows only that role's actions. Data administrators keep every action.
+

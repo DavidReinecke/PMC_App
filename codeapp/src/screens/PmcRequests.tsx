@@ -27,7 +27,8 @@ export default function PmcRequests(c: Ctx) {
   }).sort((a, b) => (status === 'History' ? (b.decidedOn ?? b.requestDate).localeCompare(a.decidedOn ?? a.requestDate) : b.requestDate.localeCompare(a.requestDate))), [rows, status, q, outcome, from, to, onlyMine]) // eslint-disable-line react-hooks/exhaustive-deps
   const sub = rows.filter((r) => r.status === 'Submitted')
   const oldest = sub.reduce((m, r) => Math.max(m, daysSince(r.requestDate)), 0)
-  const mine = (r: PositionRequest) => isRequestOwner(r, c.user.email)
+  // Edit, withdraw and resubmit belong to the Requestor role. Acting as an approver shows only the approver's actions.
+  const mine = (r: PositionRequest) => c.roles.length === 0 && isRequestOwner(r, c.user.email)
   async function done(msg: string) { await reload(); await c.reload(); c.notify(msg); setSel(null); setForm(null) }
 
   return (
@@ -80,7 +81,7 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
   const open = r.status === 'Submitted'
   const [who, setWho] = useState<null | 'reassign' | 'backup'>(null)
   const w = useAction()
-  const canManage = r.status !== 'Withdrawn' && (c.access.isDA || r.requestedByEmail.toLowerCase() === c.user.email.toLowerCase())
+  const canManage = r.status !== 'Withdrawn' && (c.access.isDA || (c.roles.length === 0 && r.requestedByEmail.toLowerCase() === c.user.email.toLowerCase()))
   const people = useMemo<PersonOpt[]>(() => {
     const m = new Map<string, PersonOpt>()
     for (const p of c.positions) if (p.status === 'Filled' && p.incumbent && p.incumbentEmail) m.set(p.incumbentEmail.toLowerCase(), { name: p.incumbent, email: p.incumbentEmail.toLowerCase(), note: `${p.positionId} ${p.title}` })

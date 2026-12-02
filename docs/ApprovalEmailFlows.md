@@ -118,3 +118,10 @@ Both use the same two connection references as flows 1 and 2.
 Note: selections now go straight to the grade's approver (no requestor approval step and no Budget step), so flow 1 emails that approver. Its Budget branch only applies to older selections that still have a Budget step.
 
 Flows 4 and 5 (PMC decisions) carry the PMC's notes, who decided, and the requestor's justification and funding source. Flow 5 (**WFP - PMC request returned**) emails the requestor and backup when the PMC returns a request.
+
+## Flow 4 now covers detail and reassignment requests
+`WFP - Advertise request approved` also fires when the PMC approves a **Fill with detailer** or **Non-competitive reassignment** request. The email names the position and the person (name and email) and tells the requestor to submit it in HRSD. HR then tracks it on the Vacancies & Hiring tab, because approval opens a hiring action at Selection approved.
+
+## Flow 8: entry on duty today
+`WFP - Entry on duty today` runs every morning at 7:00 Mountain time. It finds hiring actions at **EOD date set** whose entry on duty date is today and emails the data administrators for that area (or all-area administrators): the selectee, position, hiring action and duty location, with a reminder to make any app updates. If no data administrator has an email address in Role Assignments, the person who ran the script gets the alert instead. Re-run `tools/create-flows.txt` to create or update it, then turn it on.
+

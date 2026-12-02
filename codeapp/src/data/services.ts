@@ -181,9 +181,16 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
     positionId = created.id
   }
   need(positionId, 'The request has no position.')
-  // A detail or a non-competitive reassignment fills the position with a named person. Nothing is advertised.
+  // A detail or a non-competitive reassignment names the person up front, so nothing is advertised. It still opens a hiring
+  // action, already at Selection approved, so HR can track the paperwork and the entry on duty date in Vacancies & Hiring.
   if (PERSON_REQUEST_TYPES.includes(r.type)) {
-    await log(p, r.areaId, 'Stage change', `${r.requestId} approved: ${r.type} for ${r.personName} (${r.personEmail})`, actor.name, comment)
+    const actions = await p.listHiringActions(r.areaId)
+    const open = actions.find((h) => h.positionId === positionId && h.stage !== 'Cancelled' && h.stage !== 'Onboarding complete')
+    need(!open, `This position already has a hiring action in progress (${open?.actionId}, ${open?.stage}). Finish or cancel it first.`)
+    const n = actions.length + 1
+    const note = `${actor.name} (${today()}): PMC approved ${r.type.toLowerCase()} for ${r.personName} (${r.personEmail}). The requestor submits it in HRSD.`
+    await p.createHiringAction({ actionId: `HA-${String(n).padStart(4, '0')}`, positionId: positionId!, areaId: r.areaId, stage: 'Selection approved', candidate: r.personName ?? '', proposedGrade: `${r.payPlan}-${r.grade}`, entryOnDuty: null, requestedPriority: r.priority, approvedPriority: r.priority, priorityBy: actor.name, notes: note })
+    await log(p, r.areaId, 'Stage change', `${r.requestId} approved: ${r.type} for ${r.personName} (${r.personEmail}). Hiring action opened at Selection approved`, actor.name, comment)
     return p.updateRequest(r.id, { status: 'Cleared', decidedBy: actor.name, decidedOn: today(), pmcComment: addComment(r.pmcComment, comment, actor), positionId })
   }
   const filledNow = (await p.listPositions(r.areaId)).some((x) => x.id === positionId && x.status === 'Filled')
@@ -241,6 +248,7 @@ export const requestForAction = (h: Pick<HiringAction, 'positionId'>, requests: 
 const isDataAdmin = (roles: { role: RoleName }[]) => roles.some((r) => r.role === 'Data administrator')
 export const canWorkAction = (h: Pick<HiringAction, 'positionId'>, requests: PositionRequest[], email: string, roles: { role: RoleName }[]) => {
   if (isDataAdmin(roles)) return true
+  if (roles.length) return false   // acting in another role: requestor actions belong to the Requestor role
   const r = requestForAction(h, requests)
   return !!r && isRequestOwner(r, email)
 }
@@ -252,7 +260,7 @@ export const groupLabel = (g: ApproverGroup) => (g === 'Supervisor' ? 'Requestor
 /** Hand a request (and the hiring action it opened) to someone else, for example when the requestor moves on. */
 export async function reassignRequest(p: DataProvider, r: PositionRequest, to: { name: string; email: string }, actor: Actor, roles: { role: RoleName }[]) {
   need(r.status !== 'Withdrawn', 'A withdrawn request cannot be reassigned.')
-  need(isDataAdmin(roles) || r.requestedByEmail.toLowerCase() === actor.email.toLowerCase(), 'Only the requestor or a data administrator can reassign a request.')
+  need(isDataAdmin(roles) || (!roles.length && r.requestedByEmail.toLowerCase() === actor.email.toLowerCase()), 'Only the requestor (acting as Requestor) or a data administrator can reassign a request.')
   need(to.name.trim(), 'Enter the person’s name.'); need(validEmail(to.email), 'Enter a valid sign-in email.')
   const email = to.email.trim().toLowerCase()
   need(email !== r.requestedByEmail.toLowerCase(), `${to.name.trim()} is already the requestor.`)
@@ -264,7 +272,7 @@ export async function reassignRequest(p: DataProvider, r: PositionRequest, to: {
 /** Add, change or remove (null) the person who covers for the requestor. */
 export async function setBackup(p: DataProvider, r: PositionRequest, to: { name: string; email: string } | null, actor: Actor, roles: { role: RoleName }[]) {
   need(r.status !== 'Withdrawn', 'A withdrawn request cannot have a backup.')
-  need(isDataAdmin(roles) || r.requestedByEmail.toLowerCase() === actor.email.toLowerCase(), 'Only the requestor or a data administrator can change the backup.')
+  need(isDataAdmin(roles) || (!roles.length && r.requestedByEmail.toLowerCase() === actor.email.toLowerCase()), 'Only the requestor (acting as Requestor) or a data administrator can change the backup.')
   if (!to) return p.updateRequest(r.id, { backupName: '', backupEmail: '' })
   need(to.name.trim(), 'Enter the person’s name.'); need(validEmail(to.email), 'Enter a valid sign-in email.')
   const email = to.email.trim().toLowerCase()

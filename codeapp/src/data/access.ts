@@ -30,7 +30,9 @@ export function computeAccess(roles: RoleAssignment[]): Access {
     canDetail: isDA || isChief,
     canFund: isBudget || isDA,
     canPMC,
-    canRequest: true,   // everyone can submit a request. Only the requestor (or backup) moves it forward
+    // Requestor actions (raise a request, edit it, move its hiring action) belong to the Requestor role. Acting in another role
+    // shows only that role's actions. Data administrators keep them.
+    canRequest: roles.length === 0 || isDA,
     canEditReports: isDA,   // only data administrators change who reports to whom
   }
 }

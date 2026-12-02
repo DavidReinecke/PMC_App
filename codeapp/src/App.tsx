@@ -232,7 +232,7 @@ export default function App() {
           {tab === 'roster' && access.isDA && <RosterImport {...ctx} />}
         </section>
         {showDrawer && selected && (
-          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetOrgCode={changeOrgCode} onRequestUpdate={(p) => { setIncPrefill(p.id); setSelectedId(null); setTab('inc') }} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} onRemove={dropPosition} />
+          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetOrgCode={changeOrgCode} onRequestUpdate={access.canRequest ? (p) => { setIncPrefill(p.id); setSelectedId(null); setTab('inc') } : undefined} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} onRemove={dropPosition} />
         )}
       </main>
       <LoadingOverlay />
