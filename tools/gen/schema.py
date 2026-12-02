@@ -40,7 +40,7 @@ TABLES = [
        desc='Tracks a vacancy from draft to offer, including the selected candidate.',
        cols=[('wfp_position', 'Position', 'lookup', 'wfp_position', ''),
              ('wfp_geographicarea', 'Geographic area', 'lookup', 'wfp_geographicarea', ''),
-             ('wfp_stage', 'Stage', 'choice', ch('Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'EOD date set', 'Cancelled', 'Final offer letter sent', 'Offer accepted'), ''),
+             ('wfp_stage', 'Stage', 'choice', ch('Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'EOD date set', 'Cancelled', 'Final offer letter sent', 'Offer accepted', 'Onboarding complete'), ''),
              ('wfp_candidate', 'Selected candidate', 'text', 120, ''),
              ('wfp_proposedgrade', 'Proposed grade and step', 'text', 30, 'For example GS-12 Step 3. Drives final approver routing'),
              ('wfp_entryonduty', 'Entry on duty', 'date', None, 'Position fills on this date'),

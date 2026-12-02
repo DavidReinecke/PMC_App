@@ -224,3 +224,12 @@ Requests and selection approvals each have **Open** and **History** views. Open 
 - Removal is refused, with the reason, when the position is filled, still has positions reporting to it, has a hiring action in progress (anything except Cancelled), has a PMC request waiting, has a pending incumbent change request, or has a detail.
 - Position numbers are never reused: the roster import numbers new positions after the highest P-number, removed ones included.
 - Dataverse needs the `wfp_removed` column. `tools/add-columns.txt` adds it (safe to repeat). Before it exists the app still loads, but Remove shows the missing-column message.
+
+## Hiring incentives are for approvers only
+Incentives are entered with the selection and shown to approvers on the Approvals tab and in the approval email. Once a selection is approved they are not shown on the Onboarding view or in its action details. Only the requestor routing the selection (and approvers) see them.
+
+## Marking onboarding complete
+- HR (and data administrators) open an action at **EOD date set** on the Onboarding view and choose **Mark onboarding complete**. The stage becomes **Onboarding complete** and the person leaves the active list.
+- The Onboarding view has **Onboarding** and **History** buttons. History holds every completed action, with the same search, stage and My requests / All filters, and opening one shows its details.
+- Dataverse needs the new Stage choice `Onboarding complete` (100000012). `tools/add-columns.txt` adds it. Re-run `tools/create-flows.txt` once so the hiring-stage email names it. The old "Show people already on duty" tick box is gone: on-duty people stay in the active list until HR completes them.
+

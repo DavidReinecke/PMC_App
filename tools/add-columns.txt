@@ -51,6 +51,7 @@ $Options = @(
   @('wfp_hiringaction',   'wfp_stage', 100000009, 'Cancelled'),
   @('wfp_hiringaction',   'wfp_stage', 100000010, 'Final offer letter sent'),
   @('wfp_hiringaction',   'wfp_stage', 100000011, 'Offer accepted'),
+  @('wfp_hiringaction',   'wfp_stage', 100000012, 'Onboarding complete'),
   @('wfp_roleassignment', 'wfp_role',  100000007, 'HR')
 )
 

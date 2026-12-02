@@ -43,7 +43,7 @@ export interface RoleAssignment { role: RoleName; areaId: string | null; allArea
 export interface Person { name: string; email: string }
 
 // ---- hiring ----
-export const STAGES = ['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'EOD date set', 'Cancelled', 'Final offer letter sent', 'Offer accepted'] as const
+export const STAGES = ['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'EOD date set', 'Cancelled', 'Final offer letter sent', 'Offer accepted', 'Onboarding complete'] as const
 export type Stage = (typeof STAGES)[number]
 
 export const PRIORITIES = ['Critical', 'High', 'Medium', 'Low'] as const

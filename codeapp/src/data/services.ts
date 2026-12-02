@@ -340,14 +340,16 @@ export async function decideStep(p: DataProvider, s: SelectionStep, approve: boo
 
 /** Stages before a selection is made, and the stages after it is approved (onboarding). */
 export const PRE_STAGES: Stage[] = ['Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval']
-export const POST_STAGES: Stage[] = ['Selection approved', 'Final offer letter sent', 'Offer accepted', 'EOD date set']
+export const POST_STAGES: Stage[] = ['Selection approved', 'Final offer letter sent', 'Offer accepted', 'EOD date set', 'Onboarding complete']
+/** HR marks onboarding complete as the last step. The action then leaves the active Onboarding list and stays in its History. */
+export const isOnboardingDone = (h: Pick<HiringAction, 'stage'>) => h.stage === 'Onboarding complete'
 /** Stages HR picks by hand after approval. EOD date set happens when HR enters the date. */
 export const POST_SETTABLE: Stage[] = ['Selection approved', 'Final offer letter sent', 'Offer accepted']
 export const isOnboarded = (h: HiringAction, pos?: Position) => h.stage === 'EOD date set' && !!h.candidate && pos?.status === 'Filled' && pos.incumbent === h.candidate
 
 export async function setPostStage(p: DataProvider, h: HiringAction, stage: Stage, actor: Actor, roles: { role: RoleName }[]) {
   needHR(roles)
-  need(POST_STAGES.includes(h.stage) && h.stage !== 'EOD date set', 'The selection must be approved first, and an action with an entry on duty date is already at its last stage.')
+  need(POST_STAGES.includes(h.stage) && h.stage !== 'EOD date set' && h.stage !== 'Onboarding complete', 'The selection must be approved first, and an action with an entry on duty date is already at its last stage.')
   need(POST_SETTABLE.includes(stage), 'Choose a stage after the selection.')
   if (stage === h.stage) return h
   const u = await p.updateHiringAction(h.id, { stage })
@@ -357,11 +359,20 @@ export async function setPostStage(p: DataProvider, h: HiringAction, stage: Stag
 
 export async function setEntryOnDuty(p: DataProvider, h: HiringAction, date: string, actor: Actor, roles: { role: RoleName }[]) {
   needHR(roles)
-  need(POST_STAGES.includes(h.stage), 'Selection must be approved first.')
+  need(POST_STAGES.includes(h.stage) && !isOnboardingDone(h), 'Selection must be approved first, and onboarding is not complete.')
   need(h.candidate, 'The action has no selected candidate.')
   need(/^\d{4}-\d{2}-\d{2}$/.test(date), 'Choose an entry on duty date.')
   const u = await p.updateHiringAction(h.id, { stage: 'EOD date set', entryOnDuty: date })
   await log(p, h.areaId, 'Stage change', `${h.actionId}: entry on duty ${date}`, actor.name)
+  return u
+}
+
+/** HR closes out onboarding once the person has started. Needs the entry on duty date. */
+export async function completeOnboarding(p: DataProvider, h: HiringAction, actor: Actor, roles: { role: RoleName }[]) {
+  needHR(roles)
+  need(h.stage === 'EOD date set', 'Set the entry on duty date before marking onboarding complete.')
+  const u = await p.updateHiringAction(h.id, { stage: 'Onboarding complete' })
+  await log(p, h.areaId, 'Stage change', `${h.actionId}: onboarding complete for ${h.candidate}`, actor.name)
   return u
 }
 

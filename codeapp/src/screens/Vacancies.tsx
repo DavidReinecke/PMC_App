@@ -1,13 +1,13 @@
 import { approvesGrade, approverRoleFor } from '@/data/access'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PRIORITIES, type FundingStatus, type HiringAction, type Priority, type PositionRequest, type SelectionStep, type Stage } from '@/data/types'
-import { ADVANCE_STAGES, PRIORITY_RANK, SELECTION_STAGES, addHiringNote, cancelAnnouncement, effectivePriority, canWorkAction, groupLabel, isRequestOwner, recordDetail, requestForAction, returnedStep, setApprovedPriority, setEntryOnDuty, setPostStage, enterOnDuty, isOnboarded, PRE_STAGES, POST_STAGES, POST_SETTABLE, setFunding, setStage, submitSelection, today } from '@/data/services'
+import { ADVANCE_STAGES, PRIORITY_RANK, SELECTION_STAGES, addHiringNote, cancelAnnouncement, effectivePriority, canWorkAction, groupLabel, isRequestOwner, recordDetail, requestForAction, returnedStep, setApprovedPriority, setEntryOnDuty, setPostStage, completeOnboarding, isOnboardingDone, enterOnDuty, isOnboarded, PRE_STAGES, POST_STAGES, POST_SETTABLE, setFunding, setStage, submitSelection, today } from '@/data/services'
 import { displayTitle } from '@/data/titles'
 import { Field, Modal, PriorityTag, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
 export const STAGE_TONE: Record<Stage, 'info' | 'warn' | 'ok' | 'mute'> = {
   Draft: 'mute', 'PMC review': 'mute', 'Cleared to advertise': 'info', Announced: 'info', 'Certificate issued': 'info',
-  Interviews: 'warn', 'Selection approval': 'warn', 'Selection approved': 'ok', 'Final offer letter sent': 'info', 'Offer accepted': 'ok', 'EOD date set': 'ok', Cancelled: 'mute',
+  Interviews: 'warn', 'Selection approval': 'warn', 'Selection approved': 'ok', 'Final offer letter sent': 'info', 'Offer accepted': 'ok', 'EOD date set': 'ok', 'Onboarding complete': 'mute', Cancelled: 'mute',
 }
 
 function Recruitment(c: Ctx) {
@@ -71,7 +71,7 @@ function Recruitment(c: Ctx) {
 }
 
 const PRE_FLOW: Stage[] = ['Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval']
-const POST_FLOW: Stage[] = ['Selection approved', 'Final offer letter sent', 'Offer accepted', 'EOD date set']
+const POST_FLOW: Stage[] = ['Selection approved', 'Final offer letter sent', 'Offer accepted', 'EOD date set', 'Onboarding complete']
 const noteLines = (t?: string) => (t ?? '').split('\n').map((x) => x.trim()).filter(Boolean)
 
 function ActionModal({ c, h, steps, details, dutyOptions, onClose, onChanged }: { c: Ctx; h: HiringAction; steps: SelectionStep[]; details: { id: string; detailedToId: string }[]; dutyOptions: string[]; onClose: () => void; onChanged: (m: string) => Promise<void> }) {
@@ -130,7 +130,7 @@ function ActionModal({ c, h, steps, details, dutyOptions, onClose, onChanged }: 
         <div><dt>Reports to</dt><dd>{boss ? displayTitle(boss) : '—'}</dd></div>
         {h.candidate && <div><dt>Selected candidate</dt><dd>{h.candidate} · {h.proposedGrade}</dd></div>}
         {h.dutyLocation && <div><dt>Duty location</dt><dd>{h.dutyLocation}</dd></div>}
-        {h.incentives && <div><dt>Hiring incentives promised</dt><dd>{h.incentives}</dd></div>}
+        {h.incentives && !POST_STAGES.includes(h.stage) && <div><dt>Hiring incentives promised</dt><dd>{h.incentives}</dd></div>}
         {h.entryOnDuty && <div><dt>Entry on duty</dt><dd>{fmtDate(h.entryOnDuty)}</dd></div>}
       </dl>
       {a.err && <div className="err top">{a.err}</div>}
@@ -215,7 +215,7 @@ function ActionModal({ c, h, steps, details, dutyOptions, onClose, onChanged }: 
             <textarea className="inc" aria-label="HR note" placeholder="For example: certificate of eligibles issued Dec 4; interviews to be completed by Dec 15" value={note} onChange={(e) => setNote(e.target.value)} />
             <div className="row"><button className="btn" disabled={a.busy || !note.trim()} onClick={async () => { if (await a.run(() => addHiringNote(c.provider, h, note, actor, c.roles))) { setNote(''); await onChanged('Note added.') } }}>Add note</button></div>
           </div>
-          {POST_STAGES.includes(h.stage) && !onboarded && (
+          {POST_STAGES.includes(h.stage) && !onboarded && !isOnboardingDone(h) && (
             <>
               {h.stage !== 'EOD date set' && (
                 <div className="blk"><h3 className="h3">Stage after selection</h3>
@@ -236,7 +236,12 @@ function ActionModal({ c, h, steps, details, dutyOptions, onClose, onChanged }: 
                   <p className="mute small">The date has arrived. This fills the position so the person shows on the Table of Organization.</p>
                 </div>)}
             </>)}
-          {onboarded && <p className="mute small">{h.candidate} entered on duty. This action is complete.</p>}
+          {h.stage === 'EOD date set' && (
+            <div className="blk"><h3 className="h3">Onboarding</h3>
+              <div className="row"><button className="btn pri" disabled={a.busy} onClick={async () => { if (window.confirm(`Mark onboarding complete for ${h.candidate}? ${h.actionId} leaves the Onboarding list and stays in History.`) && await a.run(() => completeOnboarding(c.provider, h, actor, c.roles))) await onChanged(`${h.actionId}: onboarding is complete. It is now in History.`) }}>Mark onboarding complete</button></div>
+              <p className="mute small">{onboarded ? `${h.candidate} is on the position. ` : ''}Completing removes this person from the active Onboarding list. They stay in History.</p>
+            </div>)}
+          {isOnboardingDone(h) && <p className="mute small">Onboarding is complete for {h.candidate}. This action is in History.</p>}
         </div>
       )}
 
@@ -287,14 +292,14 @@ function Onboarding(c: Ctx) {
   const [scope, setScope] = useState<'all' | 'mine'>('all')
   const [q, setQ] = useState('')
   const [stage, setStageFilter] = useState('All stages')
-  const [done, setDone] = useState(false)
+  const [hist, setHist] = useState(false)   // false: people still onboarding. true: History, onboarding marked complete by HR
   const [selId, setSelId] = useState<string | null>(null)
   const pos = (id: string) => c.positions.find((p) => p.id === id)
   const rows = useMemo(() => data.h.filter((h) => {
     const p = pos(h.positionId)
-    return POST_STAGES.includes(h.stage) && (done || !isOnboarded(h, p)) && (scope === 'all' || isMine(h)) && (stage === 'All stages' || h.stage === stage) &&
+    return POST_STAGES.includes(h.stage) && isOnboardingDone(h) === hist && (scope === 'all' || isMine(h)) && (stage === 'All stages' || h.stage === stage) &&
       (!q || `${h.actionId} ${p?.title} ${p?.customTitle ?? ''} ${p?.unitName} ${h.candidate} ${h.dutyLocation ?? ''}`.toLowerCase().includes(q.toLowerCase()))
-  }).sort((a, b) => (a.entryOnDuty ?? '9999').localeCompare(b.entryOnDuty ?? '9999') || a.actionId.localeCompare(b.actionId)), [data.h, q, stage, scope, done, c.positions, reqs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }).sort((a, b) => (a.entryOnDuty ?? '9999').localeCompare(b.entryOnDuty ?? '9999') || a.actionId.localeCompare(b.actionId)), [data.h, q, stage, scope, hist, c.positions, reqs]) // eslint-disable-line react-hooks/exhaustive-deps
   const sel = data.h.find((h) => h.id === selId) ?? null
   const needDate = data.h.filter((h) => (h.stage === 'Selection approved' || h.stage === 'Final offer letter sent' || h.stage === 'Offer accepted') && !h.entryOnDuty).length
   const dueIn = data.h.filter((h) => h.stage === 'EOD date set' && h.entryOnDuty && h.entryOnDuty <= today() && !isOnboarded(h, pos(h.positionId))).length
@@ -308,26 +313,26 @@ function Onboarding(c: Ctx) {
     <div className="page">
       <div className="filters">
         <input className="search" placeholder="Search action, position, unit or selectee" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={stage} onChange={(e) => setStageFilter(e.target.value)} aria-label="Stage">{['All stages', ...POST_STAGES].map((s) => <option key={s}>{s}</option>)}</select>
+        <select value={stage} onChange={(e) => setStageFilter(e.target.value)} aria-label="Stage">{['All stages', ...(hist ? ['Onboarding complete'] : POST_STAGES.filter((x) => x !== 'Onboarding complete'))].map((s) => <option key={s}>{s}</option>)}</select>
         <div className="seg" role="group" aria-label="Whose actions"><button className={scope === 'mine' ? 'on' : ''} onClick={() => setScope('mine')}>My requests ({myCount})</button><button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All</button></div>
-        <label className="inl"><input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} /> Show people already on duty</label>
-        <span className="mute">{rows.length} onboarding</span>
+        <div className="seg" role="group" aria-label="Onboarding view"><button className={!hist ? 'on' : ''} onClick={() => { setHist(false); setStageFilter('All stages') }}>Onboarding</button><button className={hist ? 'on' : ''} onClick={() => { setHist(true); setStageFilter('All stages') }}>History</button></div>
+        <span className="mute">{rows.length} {hist ? 'completed' : 'onboarding'}</span>
       </div>
       {isHR && needDate > 0 && <div className="banner"><span><b>{needDate}</b> approved selection{needDate > 1 ? 's have' : ' has'} no entry on duty date yet.</span></div>}
       {isHR && dueIn > 0 && <div className="banner"><span><b>{dueIn}</b> selectee{dueIn > 1 ? 's have' : ' has'} reached the entry on duty date. Open {dueIn > 1 ? 'one' : 'it'} and put the person on the position.</span></div>}
       <div className="tablewrap">
         <table>
-          <thead><tr><th>Action</th><th>Position</th><th>Unit</th><th>Grade</th><th>Requestor</th><th>Selectee</th><th>Duty location</th><th>Incentives</th><th>Stage</th><th>Entry on duty</th></tr></thead>
+          <thead><tr><th>Action</th><th>Position</th><th>Unit</th><th>Grade</th><th>Requestor</th><th>Selectee</th><th>Duty location</th><th>Stage</th><th>Entry on duty</th></tr></thead>
           <tbody>
             {rows.map((h) => { const p = pos(h.positionId); const onb = isOnboarded(h, p); return (
               <tr key={h.id} tabIndex={0} className={selId === h.id ? 'sel' : ''} onClick={() => setSelId(h.id)} onKeyDown={(e) => e.key === 'Enter' && setSelId(h.id)}>
                 <td className="mono">{h.actionId}</td><td>{p ? displayTitle(p) : ''}</td><td>{p?.unitName}</td><td>{p ? `${p.payPlan}-${p.grade}` : ''}</td>
                 <td>{requestForAction(h, reqs)?.requestedBy ?? '—'}</td>
-                <td>{h.candidate}<div className="mute small">{h.proposedGrade}</div></td><td>{h.dutyLocation || '—'}</td><td>{h.incentives || '—'}</td>
+                <td>{h.candidate}<div className="mute small">{h.proposedGrade}</div></td><td>{h.dutyLocation || '—'}</td>
                 <td><Tag tone={STAGE_TONE[h.stage]}>{h.stage}</Tag>{onb && <> <Tag tone="ok">On duty</Tag></>}</td>
                 <td>{h.entryOnDuty ? <>{fmtDate(h.entryOnDuty)}<div className="mute small">{onb ? '' : until(h.entryOnDuty)}</div></> : <span className="mute">Not set</span>}</td>
               </tr>) })}
-            {!rows.length && <tr><td colSpan={10} className="empty">{scope === 'mine' ? 'None of your selections is waiting to onboard. Switch to All to see everyone\'s.' : 'Nobody is onboarding yet. A selection shows here once every approver has approved it.'}</td></tr>}
+            {!rows.length && <tr><td colSpan={10} className="empty">{hist ? 'No onboarding has been marked complete yet.' : scope === 'mine' ? 'None of your selections is waiting to onboard. Switch to All to see everyone\'s.' : 'Nobody is onboarding yet. A selection shows here once every approver has approved it.'}</td></tr>}
           </tbody>
         </table>
       </div>

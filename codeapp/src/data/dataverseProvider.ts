@@ -29,7 +29,7 @@ function merged<T extends string>(slots: readonly T[]): Opts<T> {
   return { toNum, toLabel: (n) => (typeof n === 'number' || (typeof n === 'string' && n !== '') ? slots[Number(n) - 100000000] : undefined) }
 }
 // The stored value 100000008 was labeled Offer; it now reads as EOD date set. 100000010 and 100000011 are the two newer post-selection stages.
-const STAGE = merged<Stage>(['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'EOD date set', 'Cancelled', 'Final offer letter sent', 'Offer accepted'])
+const STAGE = merged<Stage>(['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'EOD date set', 'Cancelled', 'Final offer letter sent', 'Offer accepted', 'Onboarding complete'])
 const GROUP = merged<ApproverGroup>(['Supervisor', 'Budget', 'GS/GW 10- approver', 'GS/GW 10- approver', 'GW11+ approver'])
 const DECISION = opts(['Waiting', 'Pending', 'Approved', 'Returned'])
 const EVENT = opts(['Stage change', 'Selection routed', 'Approval', 'Detail', 'Incumbent change', 'Role assigned'])
