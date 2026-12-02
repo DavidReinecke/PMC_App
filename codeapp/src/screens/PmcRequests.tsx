@@ -166,13 +166,13 @@ function RequestForm({ c, init, existing, onClose, onDone }: { c: Ctx; init: Req
   const setPrepPct = (v: number | null) => { setPrep(v); setFundErr(''); setD((x) => ({ ...x, fundingSource: v === null ? '' : `Preparedness ${v}% / Fuels ${100 - v}%` })) }
   const set = <K extends keyof RequestDraft>(k: K, v: RequestDraft[K]) => setD((x) => ({ ...x, [k]: v }))
   const isPerson = PERSON_REQUEST_TYPES.includes(d.type)
-  const vacant = c.positions.filter((p) => p.status === 'Vacant').sort((x, y) => x.positionId.localeCompare(y.positionId))
+  const vacant = c.positions.filter((p) => d.type === 'Fill with detailer' || p.status === 'Vacant').sort((x, y) => x.positionId.localeCompare(y.positionId))
   return (
     <Modal title={existing ? `Edit ${existing.requestId}` : 'New PMC request'} onClose={onClose}>
       <div className="formgrid">
-        <Field label="Request type"><select value={d.type} disabled={!!existing} onChange={(e) => set('type', e.target.value as RequestType)}><option>Advertise vacancy</option><option>Add position</option><option>Fill with detailer</option><option>Non-competitive reassignment</option></select></Field>
+        <Field label="Request type"><select value={d.type} disabled={!!existing} onChange={(e) => { const t = e.target.value as RequestType; setD((x) => ({ ...x, type: t, positionId: t !== 'Fill with detailer' && c.positions.find((p) => p.id === x.positionId)?.status === 'Filled' ? null : x.positionId })) }}><option>Advertise vacancy</option><option>Add position</option><option>Fill with detailer</option><option>Non-competitive reassignment</option></select></Field>
         {d.type !== 'Add position'
-          ? <Field label="Vacant position"><select value={d.positionId ?? ''} onChange={(e) => { const p = vacant.find((x) => x.id === e.target.value); setD((x) => ({ ...x, positionId: e.target.value || null, ...(p ? { payPlan: p.payPlan, grade: p.grade, employmentType: p.employmentType } : {}) })) }}><option value="">Choose…</option>{vacant.map((p) => <option key={p.id} value={p.id}>{p.positionId} · {p.title} · {p.unitName}</option>)}</select></Field>
+          ? <Field label={d.type === 'Fill with detailer' ? 'Position to fill (vacant or occupied)' : 'Vacant position'}><select value={d.positionId ?? ''} onChange={(e) => { const p = vacant.find((x) => x.id === e.target.value); setD((x) => ({ ...x, positionId: e.target.value || null, ...(p ? { payPlan: p.payPlan, grade: p.grade, employmentType: p.employmentType } : {}) })) }}><option value="">Choose…</option>{vacant.map((p) => <option key={p.id} value={p.id}>{p.positionId} · {p.title} · {p.unitName}{p.status === 'Filled' ? ` · ${p.incumbent}` : ' · Vacant'}</option>)}</select></Field>
           : <>
               <Field label="Unit"><select value={d.unitId ?? ''} onChange={(e) => set('unitId', e.target.value || null)}><option value="">Choose…</option>{c.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
               <Field label="Proposed title" wide><input value={d.proposedTitle} onChange={(e) => set('proposedTitle', e.target.value)} /></Field>

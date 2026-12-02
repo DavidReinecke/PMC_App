@@ -132,7 +132,7 @@ export interface RequestDraft {
 }
 export function validateRequest(d: RequestDraft) {
   if (d.type === 'Add position') { need(d.unitId, 'Choose a unit.'); need(d.proposedTitle.trim(), 'Enter a proposed title.'); need(d.reportsToId, 'Choose who the new position will report to.') }
-  else need(d.positionId, 'Choose the vacant position.')
+  else need(d.positionId, d.type === 'Fill with detailer' ? 'Choose the position to fill.' : 'Choose the vacant position.')
   if (PERSON_REQUEST_TYPES.includes(d.type)) {
     need((d.personName ?? '').trim(), `Enter the name of the person to ${d.type === 'Fill with detailer' ? 'detail' : 'reassign'}.`)
     need(validEmail(d.personEmail ?? ''), 'Enter a valid email address for that person.')
