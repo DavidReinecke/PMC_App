@@ -227,7 +227,8 @@ if ($AppUrl -notmatch '^https://[^"\s]+$') { Fail 'The app link must start with 
 
 if (-not $HrsdUrl) { $HrsdUrl = (Read-Host 'HRSD link for the approval email (press Enter to leave the link out)').Trim() }
 if ($HrsdUrl -and $HrsdUrl -notmatch '^https://[^"\s]+$') { Fail 'The HRSD link must start with https:// and contain no spaces or quotes.' }
-$hrsdHtml = if ($HrsdUrl) { ' <a href="' + $HrsdUrl + '">Open HRSD</a>' } else { '' }
+# single quotes inside the HTML, because this text is dropped into JSON that already uses double quotes
+$hrsdHtml = if ($HrsdUrl) { ' <a href=' + [char]39 + $HrsdUrl + [char]39 + '>Open HRSD</a>' } else { '' }
 
 Step 'Connection references'
 function Ensure-ConnRef($logical, $display, $connector) {
