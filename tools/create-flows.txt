@@ -17,8 +17,8 @@
 #>
 param(
   [switch]$Check,
-  [string]$HrsdUrl = '',       # optional link to the HRSD system for the approval email; asked for when left out
-  [string]$AppUrl = '',        # the web link of the app; the script asks for it when you leave it out
+  [string]$HrsdUrl = 'https://hr.doi.gov/esc',   # the HRSD link used in the approval email
+  [string]$AppUrl = 'https://apps.powerapps.com/play/e/3846f07d-f5bb-ef4e-8397-6cdb79d23b00/a/7fe1cf09-5c71-4da3-8646-fa46ff5e3bc3',   # the web link of the app
   [string]$Token = '',
   [switch]$DeviceCode,
   [string]$ClientId = '51f81489-12ee-4a9e-aaae-a2591f45987d'
@@ -237,7 +237,6 @@ Ok "Alerts about missing approvers go to $fallback"
 if (-not $AppUrl) { $AppUrl = (Read-Host 'Paste the app web link (make.powerapps.com > Apps > Workforce Planner > Details > Web link)').Trim() }
 if ($AppUrl -notmatch '^https://[^"\s]+$') { Fail 'The app link must start with https:// and contain no spaces or quotes.' }
 
-if (-not $HrsdUrl) { $HrsdUrl = (Read-Host 'HRSD link for the approval email (press Enter to leave the link out)').Trim() }
 if ($HrsdUrl -and $HrsdUrl -notmatch '^https://[^"\s]+$') { Fail 'The HRSD link must start with https:// and contain no spaces or quotes.' }
 # single quotes inside the HTML, because this text is dropped into JSON that already uses double quotes
 $hrsdHtml = if ($HrsdUrl) { ' <a href=' + [char]39 + $HrsdUrl + [char]39 + '>Open HRSD</a>' } else { '' }
