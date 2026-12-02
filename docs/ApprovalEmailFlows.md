@@ -125,3 +125,13 @@ Flows 4 and 5 (PMC decisions) carry the PMC's notes, who decided, and the reques
 ## Flow 8: entry on duty today
 `WFP - Entry on duty today` runs every morning at 7:00 Mountain time. It finds hiring actions at **EOD date set** whose entry on duty date is today and emails the data administrators for that area (or all-area administrators): the selectee, position, hiring action and duty location, with a reminder to make any app updates. If no data administrator has an email address in Role Assignments, the person who ran the script gets the alert instead. Re-run `tools/create-flows.txt` to create or update it, then turn it on.
 
+## Approve or reject from the email (flows 1 and 2)
+- **Selection approvals (flow 1)** and **PMC requests (flow 2)** now send a Microsoft Approvals email with **Approve** and **Reject** buttons and a comment box. Whoever answers first decides. The app and the email do the same thing, so approvers can use either.
+- Flow 1 goes to the approver group whose step is pending (the grade approver for a selection). Flow 2 goes to the approvers for the request's grade (GW11+ for grade 11 and up, otherwise GS/GW 10-). Other PMC members get an information email.
+- **Approve on a selection:** the step is marked Approved with the comment, the next step becomes Pending (and its approvers get their email), or the action moves to Selection approved when it was the last step. **Reject:** the step is Returned and the action goes back to Interviews. The requestor emails (flows 3 and 5) fire as before.
+- **Approve on a request:** opens the hiring action (Cleared to advertise, or Selection approved for a detail or reassignment), creates the position first for Add position, and marks the request Approved with the comment. **Reject:** marks it Returned with the comment. The requestor emails (flows 4 and 5) fire as before. The priority the requestor chose is used; change it in the app if needed.
+- If the item was already decided in the app, an answer to the email changes nothing.
+- A rejection with no comment is saved as "Returned from the approval email with no comment."
+- The flows need a third connection, **Approvals**, picked when you open each flow in Power Automate. The email-answered decisions are saved under the connection owner, and the approver's name is recorded from their response.
+- These flows do not write the app's history log lines (Approvals, Stage change) the way the app does.
+
