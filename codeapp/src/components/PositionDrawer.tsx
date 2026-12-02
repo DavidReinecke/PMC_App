@@ -102,8 +102,8 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
           <dl className="grid">
             <div><dt>Position ID</dt><dd className="mono">{p.positionId}</dd></div>
             <div><dt>Unit</dt><dd>{p.unitName}</dd></div>
-            <div><dt>Org code</dt><dd>{access.isDA && onSetOrgCode ? (
-              <select aria-label="Org code" value={p.orgCode ?? ''} onChange={async (e) => { setErr(''); try { await onSetOrgCode(p, e.target.value) } catch (x) { setErr(x instanceof Error ? x.message : 'The org code could not be saved.') } }}>
+            <div className="span2"><dt>Org code</dt><dd>{access.isDA && onSetOrgCode ? (
+              <select className="orgsel" aria-label="Org code" value={p.orgCode ?? ''} onChange={async (e) => { setErr(''); try { await onSetOrgCode(p, e.target.value) } catch (x) { setErr(x instanceof Error ? x.message : 'The org code could not be saved.') } }}>
                 <option value="">Not set</option>
                 {ORG_CODES.map((o) => <option key={o.code} value={o.code}>{'\u00a0\u00a0'.repeat(o.depth)}{o.name} ({o.code})</option>)}
               </select>) : p.orgCode ? <>{orgName(p.orgCode)} <span className="orgcode">{p.orgCode}</span></> : '—'}</dd></div>
