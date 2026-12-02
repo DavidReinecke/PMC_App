@@ -114,3 +114,5 @@ Notes
 - **WFP - Hiring stage changed:** emails the requestor (and their backup) whenever a hiring action's stage changes, except when it moves to Selection approval (they just submitted it). It covers HR stage changes, an approver returning a selection (the stage goes back to Interviews), final approval, and EOD date set. It finds the requestor from the cleared request for the position. The body includes the HR notes.
 - **WFP - Advertise request approved:** emails the requestor (and backup) when the PMC clears an *Advertise vacancy* request, telling them to submit it in HRSD, with an optional HRSD link.
 Both use the same two connection references as flows 1 and 2.
+
+Note: selections now go straight to the grade's approver (no requestor approval step and no Budget step), so flow 1 emails that approver. Its Budget branch only applies to older selections that still have a Budget step.

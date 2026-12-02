@@ -273,10 +273,12 @@ export async function submitSelection(p: DataProvider, h: HiringAction, pos: Pos
   const prior = (await p.listSteps(h.areaId)).filter((s) => s.actionId === h.id)
   const round = prior.reduce((m, s) => Math.max(m, s.round), 0) + 1
   const requestorEmail = requestForAction(h, await p.listRequests(h.areaId))?.requestedByEmail ?? actor.email
-  const groups: ApproverGroup[] = ['Supervisor', 'Budget', finalApprover(plan, grade)]
+  // Two steps: the requestor (done when they submit) and the approver for the grade. There is no Budget step.
+  const groups: ApproverGroup[] = ['Supervisor', finalApprover(plan, grade)]
   await p.createSteps(groups.map((group, i) => ({
     name: `${h.actionId} · Step ${i + 1}`, actionId: h.id, areaId: h.areaId, sequence: (i + 1) as 1 | 2 | 3, group,
-    decision: i === 0 ? 'Pending' : 'Waiting', decidedBy: '', decidedOn: null, comment: '', round,
+    // The requestor's own step is done when they submit the selection, so the first approver is next.
+    decision: i === 0 ? 'Approved' : 'Pending', decidedBy: i === 0 ? actor.name : '', decidedOn: i === 0 ? today() : null, comment: i === 0 ? 'Submitted the selection' : '', round,
     supervisorEmail: requestorEmail, positionText: pos.title,
   })))
   const updated = await p.updateHiringAction(h.id, { stage: 'Selection approval', candidate: candidate.trim(), proposedGrade: gradeText.trim(), dutyLocation: dutyLocation.trim(), incentives: incentives.trim() })
@@ -303,10 +305,10 @@ export async function decideStep(p: DataProvider, s: SelectionStep, approve: boo
   need(canDecide(s, roles, canWorkAction(h!, await p.listRequests(s.areaId), actor.email, roles)), 'You are not an approver for this step.')
   await p.updateStep(s.id, { decision: approve ? 'Approved' : 'Returned', decidedBy: actor.name, decidedOn: today(), comment: comment.trim() })
   if (approve) {
-    if (s.sequence < 3) {
-      const next = (await p.listSteps(s.areaId)).find((x) => x.actionId === s.actionId && x.round === s.round && x.sequence === s.sequence + 1)
-      if (next) await p.updateStep(next.id, { decision: 'Pending' })
-    } else await p.updateHiringAction(h!.id, { stage: 'Selection approved' })
+    // Rounds made before the Budget step was removed still have three steps, so go to whichever step is next
+    const next = (await p.listSteps(s.areaId)).filter((x) => x.actionId === s.actionId && x.round === s.round && x.sequence > s.sequence).sort((a, b) => a.sequence - b.sequence)[0]
+    if (next) await p.updateStep(next.id, { decision: 'Pending' })
+    else await p.updateHiringAction(h!.id, { stage: 'Selection approved' })
     await log(p, s.areaId, 'Approval', `${h!.actionId}: step ${s.sequence} (${s.group}) approved`, actor.name, comment)
   } else {
     await p.updateHiringAction(h!.id, { stage: 'Interviews' })

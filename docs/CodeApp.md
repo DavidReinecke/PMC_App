@@ -206,3 +206,6 @@ All new columns are created by `tools/add-columns.txt`: Positions `Custom title`
 - The Vacancies & Hiring tab has two views. **Recruitment (before selection)** shows Cleared to advertise through Selection approval. **Onboarding (after selection)** shows approved selections: Selection approved, Final offer letter sent, Offer accepted, EOD date set.
 - Only HR (and data administrators) change stages. After approval, HR picks Final offer letter sent or Offer accepted, and enters the entry on duty date, which sets the stage to EOD date set. On or after that date HR enters the candidate's sign-in email and puts them on the position. The old Offer stage (value 100000008) is now labeled EOD date set; the new stages are values 100000010 and 100000011. `tools/add-columns.txt` renames and adds them.
 - Email flows: see `docs/ApprovalEmailFlows.md` (flows 3 and 4).
+
+## Selection approval steps
+A submitted selection has two steps: the requestor (marked Approved automatically when they submit, so they never approve their own selection) and the final approver for the grade (GW11+ approver or GS/GW 10- approver), who is Pending. There is no Budget step. Selections routed before this change keep their three steps and finish as before.
