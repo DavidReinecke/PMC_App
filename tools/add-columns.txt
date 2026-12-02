@@ -1,0 +1,203 @@
+<#
+  Workforce Planner: add the five new columns to Dataverse (no solution import needed).
+
+  Run it from the Visual Studio Code terminal with this one line:
+    & ([scriptblock]::Create((Get-Content -LiteralPath "$env:USERPROFILE\Downloads\add-columns.txt" -Raw)))
+
+  Add -Check to only look (nothing is created):
+    & ([scriptblock]::Create((Get-Content -LiteralPath "$env:USERPROFILE\Downloads\add-columns.txt" -Raw))) -Check
+
+  What it does
+    1. Signs in (Azure CLI if you have it, then the Az module, otherwise a browser sign-in code).
+    2. For each column: checks whether it already exists, creates it if it does not, and adds it to the
+       WorkforcePlanner solution so it travels with the rest of the app.
+    3. Publishes customizations and confirms every column is there.
+  Safe to run again. It never changes or deletes anything that already exists.
+  TLS verification stays on. The token is kept in memory only and is never printed or saved.
+#>
+param(
+  [switch]$Check,
+  [string]$Token = ''          # optional: a ready-made bearer token for the org, if sign-in is blocked
+)
+
+# ---------------------------------------------------------------- settings
+$OrgUrl       = 'https://org846a5aa9.crm9.dynamics.com'
+$SolutionName = 'WorkforcePlanner'
+$ApiBase      = "$OrgUrl/api/data/v9.2"
+$ClientId     = '51f81489-12ee-4a9e-aaae-a2591f45987d'   # Microsoft's public sample app id for Dataverse sign-in
+$ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+# table, logical name, display name, max length, description
+$Columns = @(
+  @('wfp_position',        'wfp_employeecommonid', 'Employee Common Id', 20,  'From the weekly roster. Everyone on the Table of Organization has one'),
+  @('wfp_position',        'wfp_currentgrade',     'Current grade',      20,  'The incumbent own pay plan and grade from the roster, for example GS-12'),
+  @('wfp_unit',            'wfp_rosterorgcodes',   'Roster org codes',   400, 'Org codes from the weekly roster that belong to this unit, separated by spaces'),
+  @('wfp_positionrequest', 'wfp_backupname',       'Backup name',        120, 'Covers for the requestor'),
+  @('wfp_positionrequest', 'wfp_backupemail',      'Backup email',       160, 'Sign-in email of the backup')
+)
+
+function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
+function Ok($m)   { Write-Host "   $m" -ForegroundColor Green }
+function Note($m) { Write-Host "   $m" -ForegroundColor Yellow }
+function Fail($m) { Write-Host "`nStopped: $m" -ForegroundColor Red; throw $m }
+
+# ---------------------------------------------------------------- 1. sign in
+function Get-TokenFromAzCli {
+  $az = Get-Command az -ErrorAction SilentlyContinue
+  if (-not $az) { return $null }
+  try {
+    $t = & az account get-access-token --resource $OrgUrl --query accessToken -o tsv 2>$null
+    if ($LASTEXITCODE -eq 0 -and $t) { return ($t | Out-String).Trim() }
+  } catch {}
+  return $null
+}
+function Get-TokenFromAzModule {
+  if (-not (Get-Command Get-AzAccessToken -ErrorAction SilentlyContinue)) { return $null }
+  try {
+    $r = Get-AzAccessToken -ResourceUrl $OrgUrl -ErrorAction Stop
+    $t = $r.Token
+    if ($t -is [System.Security.SecureString]) {
+      $t = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($t))
+    }
+    if ($t) { return $t }
+  } catch {}
+  return $null
+}
+function Get-TokenByDeviceCode {
+  $scope = "$OrgUrl/.default offline_access"
+  $dc = Invoke-RestMethod -Method Post -Uri 'https://login.microsoftonline.com/organizations/oauth2/v2.0/devicecode' `
+        -Body @{ client_id = $ClientId; scope = $scope }
+  Write-Host ""
+  Write-Host "   $($dc.message)" -ForegroundColor Yellow
+  Write-Host ""
+  $deadline = (Get-Date).AddSeconds([int]$dc.expires_in)
+  $every = [Math]::Max([int]$dc.interval, 3)
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds $every
+    try {
+      $r = Invoke-RestMethod -Method Post -Uri 'https://login.microsoftonline.com/organizations/oauth2/v2.0/token' `
+           -Body @{ grant_type = 'urn:ietf:params:oauth:grant-type:device_code'; client_id = $ClientId; device_code = $dc.device_code }
+      return $r.access_token
+    } catch {
+      $body = ''
+      if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $body = $_.ErrorDetails.Message }
+      if ($body -match 'authorization_pending') { continue }
+      if ($body -match 'slow_down') { $every += 5; continue }
+      Fail "Sign-in failed: $body"
+    }
+  }
+  Fail 'The sign-in code expired. Run the script again.'
+}
+
+Step 'Signing in'
+if ($Token) { $bearer = $Token.Trim(); Ok 'Using the token you supplied' }
+else {
+  $bearer = Get-TokenFromAzCli
+  if ($bearer) { Ok 'Signed in through the Azure CLI' }
+  else {
+    $bearer = Get-TokenFromAzModule
+    if ($bearer) { Ok 'Signed in through the Az PowerShell module' }
+    else { $bearer = Get-TokenByDeviceCode; Ok 'Signed in' }
+  }
+}
+$Headers = @{
+  Authorization    = "Bearer $bearer"
+  Accept           = 'application/json'
+  'OData-MaxVersion' = '4.0'
+  'OData-Version'  = '4.0'
+}
+
+# ---------------------------------------------------------------- helpers
+function Err-Text($e) {
+  if ($e.ErrorDetails -and $e.ErrorDetails.Message) { return $e.ErrorDetails.Message }
+  try {
+    $s = $e.Exception.Response.GetResponseStream(); $rd = New-Object IO.StreamReader($s); return $rd.ReadToEnd()
+  } catch { return $e.Exception.Message }
+}
+function Status-Of($e) { try { return [int]$e.Exception.Response.StatusCode } catch { return 0 } }
+
+function Test-Column($table, $logical) {
+  $u = "$ApiBase/EntityDefinitions(LogicalName='$table')/Attributes(LogicalName='$logical')?`$select=LogicalName"
+  try { Invoke-RestMethod -Method Get -Uri $u -Headers $Headers | Out-Null; return $true }
+  catch {
+    $code = Status-Of $_
+    if ($code -eq 404) { return $false }
+    if ($code -eq 400 -and (Err-Text $_) -match 'Could not find') { return $false }
+    if ($code -eq 401 -or $code -eq 403) { Fail "Not allowed ($code). Your account needs the System Customizer or System Administrator role in this environment. $(Err-Text $_)" }
+    Fail "Could not check $table.$logical (HTTP $code): $(Err-Text $_)"
+  }
+}
+function New-Label($text) {
+  $one = [ordered]@{ '@odata.type' = 'Microsoft.Dynamics.CRM.LocalizedLabel'; Label = $text; LanguageCode = 1033 }
+  [ordered]@{ '@odata.type' = 'Microsoft.Dynamics.CRM.Label'; LocalizedLabels = @($one) }
+}
+function New-Column($table, $logical, $display, $len, $desc) {
+  $body = [ordered]@{
+    '@odata.type'     = 'Microsoft.Dynamics.CRM.StringAttributeMetadata'
+    SchemaName        = $logical
+    AttributeType     = 'String'
+    AttributeTypeName = @{ Value = 'StringType' }
+    MaxLength         = $len
+    FormatName        = @{ Value = 'Text' }
+    RequiredLevel     = @{ Value = 'None'; CanBeChanged = $true; ManagedPropertyLogicalName = 'canmodifyrequirementlevelsettings' }
+    DisplayName       = New-Label $display
+    Description       = New-Label $desc
+  }
+  $json  = $body | ConvertTo-Json -Depth 10
+  $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+  $h = @{} + $Headers
+  $h['MSCRM.SolutionUniqueName'] = $SolutionName
+  try {
+    Invoke-RestMethod -Method Post -Uri "$ApiBase/EntityDefinitions(LogicalName='$table')/Attributes" `
+      -Headers $h -ContentType 'application/json; charset=utf-8' -Body $bytes | Out-Null
+  } catch {
+    Fail "Could not create $table.$logical (HTTP $(Status-Of $_)): $(Err-Text $_)"
+  }
+}
+
+# ---------------------------------------------------------------- 2. check the solution and tables
+Step 'Checking the environment'
+try {
+  $sol = Invoke-RestMethod -Method Get -Headers $Headers -Uri "$ApiBase/solutions?`$select=uniquename,version,ismanaged&`$filter=uniquename eq '$SolutionName'"
+} catch { Fail "Could not read solutions (HTTP $(Status-Of $_)): $(Err-Text $_)" }
+if (-not $sol.value -or $sol.value.Count -eq 0) { Fail "Solution '$SolutionName' was not found in $OrgUrl." }
+if ($sol.value[0].ismanaged) { Fail "Solution '$SolutionName' is managed, so columns cannot be added to it." }
+Ok "Solution $SolutionName, version $($sol.value[0].version), unmanaged"
+
+foreach ($t in ($Columns | ForEach-Object { $_[0] } | Select-Object -Unique)) {
+  try { Invoke-RestMethod -Method Get -Headers $Headers -Uri "$ApiBase/EntityDefinitions(LogicalName='$t')?`$select=LogicalName" | Out-Null; Ok "Table $t found" }
+  catch { Fail "Table $t was not found (HTTP $(Status-Of $_)). $(Err-Text $_)" }
+}
+
+# ---------------------------------------------------------------- 3. columns
+Step 'Columns'
+$created = 0; $present = 0
+foreach ($c in $Columns) {
+  $table, $logical, $display, $len, $desc = $c
+  if (Test-Column $table $logical) { Ok "$table.$logical already exists"; $present++; continue }
+  if ($Check) { Note "$table.$logical is MISSING (would create: text, $len characters)"; continue }
+  New-Column $table $logical $display $len $desc
+  Ok "$table.$logical created (text, $len characters)"
+  $created++
+}
+
+if ($Check) { Write-Host "`nCheck only: nothing was changed." -ForegroundColor Cyan; return }
+
+# ---------------------------------------------------------------- 4. publish and verify
+if ($created -gt 0) {
+  Step 'Publishing customizations'
+  try {
+    Invoke-RestMethod -Method Post -Uri "$ApiBase/PublishAllXml" -Headers $Headers -ContentType 'application/json' -Body '{}' | Out-Null
+    Ok 'Published'
+  } catch { Fail "Publish failed (HTTP $(Status-Of $_)): $(Err-Text $_). You can publish by hand: make.powerapps.com > Solutions > Publish all customizations." }
+}
+
+Step 'Verifying'
+$missing = @()
+foreach ($c in $Columns) {
+  if (Test-Column $c[0] $c[1]) { Ok "$($c[0]).$($c[1])" } else { Note "$($c[0]).$($c[1]) still not visible"; $missing += $c[1] }
+}
+if ($missing.Count -gt 0) { Fail "These columns are not visible yet: $($missing -join ', '). Wait a minute and run the script again with -Check." }
+
+Write-Host "`nDone. $created column(s) created, $present already there. Run the app updater next so the app is pushed against the new columns." -ForegroundColor Green
