@@ -13,7 +13,7 @@ The app cannot send email itself. This flow emails the requestor the moment an a
 3. Action: **Dataverse > Get a row by ID**. Table: **Hiring Actions**. Row ID: the step's hiring action lookup (dynamic content, Hiring action value).
 4. Action: **Office 365 Outlook > Send an email (V2)**.
    - To: the step's **Supervisor email** (the requestor)
-   - Subject: `Your selection for @{outputs('Get_hiring_action')?['body/wfp_actionid']} was returned`
+   - Subject: `Your selection for @{outputs('Get_hiring_action')?['body/wfp_name']} was returned`
    - Body: returned by (Decided by), approver group, the comment (Comment), then: "Open the Workforce Planner, Vacancies & Hiring tab. You can change the incentives, make a new selection, or cancel the announcement." plus the app link.
 5. Save and turn on. Test by returning a selection in the app; the email should arrive within a minute.
 
