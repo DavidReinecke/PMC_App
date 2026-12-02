@@ -144,3 +144,8 @@ On Tables of Organization every position shows who it reports to. Data administr
 ## Loading screen
 
 Whenever the app is waiting on Dataverse, reading a roster file, or connecting, a full-screen cover shows the NR Tech Team badge with a spinning ring and "Working, please wait…". It appears only after about 0.35 seconds, so quick actions never flash it, and stays at least 0.6 seconds once shown. It blocks clicks so nothing is submitted twice. Every provider call is counted automatically (`src/ui/busy.ts`, `trackProvider`), so new screens get it without extra code. Image: `src/assets/loading.png`.
+
+
+## After you apply a roster import
+
+The screen stays on the roster you loaded and refreshes itself. The whole app is reloaded, then the positions are read back from Dataverse and every change is checked (Employee Common Id, name, email, current grade, vacant status). A green banner says all changes were confirmed. If any did not save, the banner lists them, which is how a missing Dataverse column shows up. Below it, "Left to clean up" lists what remains, with a Go there button for each: updates not applied, positions still without an id (and how many have no roster match), roster people not yet on the TO, people ignored this session, and people on the TO who are not on the roster. People you chose "Don't add" for stay ignored until you load another file.

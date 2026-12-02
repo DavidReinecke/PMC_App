@@ -214,3 +214,42 @@ export async function applyRosterImport(p: DataProvider, areaId: string, d: Impo
   await p.logEvent({ areaId, type: 'Incumbent change', by: actor.name, note: '', summary: `Roster import: ${res.updated} updated, ${res.idsSet} ids set, ${res.added} added, ${res.filled} filled, ${res.vacated} vacated` })
   return res
 }
+
+
+// ---------------------------------------------------------------- checking the result
+export interface Expectation {
+  label: string
+  positionId?: string        // Position.id to look at
+  employeeId?: string        // or find the position that holds this Employee Common Id
+  incumbent?: string; email?: string; grade?: string
+  vacant?: boolean
+}
+/** What the Table of Organization should look like after the decisions are applied. */
+export function expectationsFor(d: ImportDecisions): Expectation[] {
+  const out: Expectation[] = []
+  const person = (label: string, positionId: string | undefined, pr: RosterPerson): Expectation => ({ label, positionId, employeeId: pr.employeeId, incumbent: pr.name, email: pr.email || undefined, grade: pr.grade || undefined })
+  for (const u of d.updates) out.push(person(`${u.position.positionId} updated for ${u.person.name}`, u.position.id, u.person))
+  for (const x of d.ids) if (!d.updates.some((u) => u.position.id === x.position.id)) out.push(person(`${x.position.positionId} has the Employee Common Id for ${x.person.name}`, x.position.id, x.person))
+  for (const v of d.vacate) out.push({ label: `${v.positionId} is vacant`, positionId: v.id, vacant: true })
+  for (const a of d.assign) out.push(person(a.mode === 'fill' ? `${a.person.name} is on their position` : `${a.person.name} was added as a new position`, a.mode === 'fill' ? a.fillPositionId : undefined, a.person))
+  return out
+}
+/** Compare the expectations with positions freshly read back from the data store. */
+export function verifyImport(expect: Expectation[], fresh: Position[]): { total: number; ok: number; problems: string[] } {
+  const problems: string[] = []
+  let ok = 0
+  for (const e of expect) {
+    const pos = e.positionId ? fresh.find((x) => x.id === e.positionId) : fresh.find((x) => x.employeeId && e.employeeId && normId(x.employeeId) === normId(e.employeeId))
+    const bad: string[] = []
+    if (!pos) bad.push('position not found')
+    else {
+      if (e.vacant) { if (pos.status !== 'Vacant' || pos.incumbent) bad.push('still has an incumbent') }
+      if (e.employeeId && normId(pos.employeeId ?? '') !== normId(e.employeeId)) bad.push('Employee Common Id was not saved')
+      if (e.incumbent && pos.incumbent !== e.incumbent) bad.push('name was not saved')
+      if (e.email && pos.incumbentEmail.toLowerCase() !== e.email) bad.push('email was not saved')
+      if (e.grade && (pos.currentGrade ?? '') !== e.grade) bad.push('current grade was not saved')
+    }
+    if (bad.length) problems.push(`${e.label}: ${bad.join(', ')}`); else ok++
+  }
+  return { total: expect.length, ok, problems }
+}

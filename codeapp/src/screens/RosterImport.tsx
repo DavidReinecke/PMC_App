@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { EmploymentType, PayPlan, Position } from '@/data/types'
-import { applyRosterImport, parseRoster, planImport, tenureLabel, type ImportResult, type NewAssignment, type ParsedRoster, type RosterPerson } from '@/data/roster'
+import { applyRosterImport, expectationsFor, parseRoster, planImport, tenureLabel, verifyImport, type ImportResult, type NewAssignment, type ParsedRoster, type RosterPerson } from '@/data/roster'
 import { invalidSupervisors, normId } from '@/data/services'
 import { rosterPrefix } from '@/config'
 import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
@@ -28,6 +28,8 @@ export default function RosterImport(c: Ctx) {
   const [reading, setReading] = useState(false)
   const [readErr, setReadErr] = useState('')
   const [result, setResult] = useState<ImportResult | null>(null)
+  const [after, setAfter] = useState<{ total: number; ok: number; problems: string[]; at: string } | null>(null)
+  const [ignoredIds, setIgnoredIds] = useState<Set<string>>(new Set())   // chosen "Don't add" earlier in this session
   const a = useAction()
 
   const plan = useMemo(() => (parsed ? planImport(parsed.people, c.positions, c.units) : null), [parsed, c.positions, c.units])
@@ -43,12 +45,12 @@ export default function RosterImport(c: Ctx) {
     setUpdOn(new Set(plan.updates.map((u) => u.position.id)))
     setMatchOn(new Set(plan.matches.filter((m) => m.how === 'email').map((m) => m.position.id)))
     setTypedIds({}); setVacate(new Set()); setOpen('')
-    setDrafts(Object.fromEntries(plan.newPeople.map((n) => [n.person.employeeId, newDraft(n.person, n.suggestedUnitId)])))
+    setDrafts(Object.fromEntries(plan.newPeople.map((n) => [n.person.employeeId, { ...newDraft(n.person, n.suggestedUnitId), ...(ignoredIds.has(n.person.employeeId) ? { mode: 'skip' as const } : {}) }])))
   }, [plan])
 
   async function onFile(f: File | undefined) {
     if (!f) return
-    setReadErr(''); setParsed(null); setResult(null); setFileName(f.name)
+    setReadErr(''); setParsed(null); setResult(null); setAfter(null); setIgnoredIds(new Set()); setFileName(f.name)
     const code = area?.code ?? (await c.provider.listAreas()).find((x) => x.id === c.areaId)?.code
     if (!code) { setReadErr('This area has no code, so the roster Org codes cannot be matched to it. Add the code (for example NR) to the area.'); return }
     setReading(true)
@@ -93,8 +95,20 @@ export default function RosterImport(c: Ctx) {
     if (!window.confirm(`Apply the roster import?\n\n${updates.length} updated, ${idsToSet.length} Employee Common Ids set, ${ready.length} people added to the TO, ${vacList.length} positions made vacant.`)) return
     const assign: NewAssignment[] = ready.map((n) => { const d = drafts[n.person.employeeId]; return { person: n.person, mode: d.mode === 'fill' ? 'fill' as const : 'create' as const, fillPositionId: d.fillPositionId, title: d.title, unitId: d.unitId, supervisorId: d.supervisorId ?? null, payPlan: d.payPlan, grade: d.grade, employmentType: d.employmentType } })
     let res: ImportResult | null = null
-    const ok = await a.run(async () => { res = await applyRosterImport(c.provider, c.areaId, { updates, ids: idsToSet, vacate: vacList, assign, rememberUnits: remember }, c.positions, c.units, { name: c.user.name, email: c.user.email }, c.roles) })
-    if (ok && res) { setResult(res); setParsed(null); setFileName(''); await c.reload(); c.notify('Roster imported.') }
+    const decisions = { updates, ids: idsToSet, vacate: vacList, assign, rememberUnits: remember }
+    const expected = expectationsFor(decisions)
+    const ignoredNow = skipped.map((n) => n.person.employeeId)
+    const ok = await a.run(async () => { res = await applyRosterImport(c.provider, c.areaId, decisions, c.positions, c.units, { name: c.user.name, email: c.user.email }, c.roles) })
+    if (ok && res) {
+      setResult(res)
+      setIgnoredIds((s) => new Set([...s, ...ignoredNow]))
+      // Refresh the whole app, then read the positions back from the data store and check every change
+      await c.reload()
+      const fresh = await c.provider.listPositions(c.areaId)
+      setAfter({ ...verifyImport(expected, fresh), at: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      c.notify('Roster imported and checked.')
+    }
   }
 
   // Existing positions a roster person can take: vacant ones, and filled ones that only lack an Employee Common Id
@@ -111,14 +125,34 @@ export default function RosterImport(c: Ctx) {
         {reading && <p className="mute">Reading {fileName}…</p>}
         {readErr && <div className="err">{readErr}</div>}
         {parsed && <p className="mute">{fileName}: {parsed.totalRows.toLocaleString()} rows, {parsed.people.length} for this area, {parsed.otherAreaRows.toLocaleString()} for other areas (ignored).{parsed.problems.length ? ` ${parsed.problems.length} problem${parsed.problems.length > 1 ? 's' : ''}: ${parsed.problems.slice(0, 3).join(' ')}` : ''}</p>}
-        {result && <div className="banner ok2"><span>Done: {result.updated} updated, {result.idsSet} Employee Common Ids set, {result.added} added, {result.filled} existing positions assigned, {result.vacated} vacated{result.unitsRemembered ? `, ${result.unitsRemembered} unit matches saved` : ''}.</span></div>}
+        {result && <div className="banner ok2"><span>Done: {result.updated} updated, {result.idsSet} Employee Common Ids set, {result.added} added, {result.filled} existing positions assigned, {result.vacated} made vacant{result.unitsRemembered ? `, ${result.unitsRemembered} unit matches saved` : ''}.</span></div>}
+        {after && (after.problems.length === 0
+          ? <div className="banner ok2"><span>✓ Checked at {after.at}: the screen was refreshed and all {after.total} changes were read back from the Table of Organization.</span></div>
+          : <div className="err"><b>{after.ok} of {after.total} changes confirmed at {after.at}. These did not show up after refreshing:</b>{after.problems.slice(0, 8).map((x, i) => <div key={i}>• {x}</div>)}{after.problems.some((x) => /not saved/.test(x)) && <div>If an Employee Common Id, grade or backup column was not saved, check that the new Dataverse columns exist (see the columns solution or the add-columns script).</div>}</div>)}
       </section>
 
       {plan && (
         <>
           {plan.notes.map((n, i) => <div key={i} className="err">{n}</div>)}
 
-          <section className="card">
+          {after && (() => {
+            const items = [
+              { n: plan.updates.length, text: 'Updates still waiting to be applied', to: 'sec-updates' },
+              { n: plan.matches.length, text: `Positions still without an Employee Common Id${noMatch.length ? ` (${noMatch.length} with no roster match)` : ''}`, to: 'sec-matches' },
+              { n: newList.length - skipped.length, text: 'Roster people not yet on the TO', to: 'sec-new' },
+              { n: skipped.length, text: 'Roster people ignored for now (they come back next import)', to: 'sec-new' },
+              { n: plan.missing.length, text: 'People on the TO who are not on the roster', to: 'sec-missing' },
+            ]
+            const left = items.filter((i) => i.n > 0)
+            return (
+              <section className="card">
+                <div className="ch"><h2>{left.length ? 'Left to clean up' : 'Nothing left to clean up'}</h2><span className="mute small">Worked out from the refreshed Table of Organization</span></div>
+                {!left.length ? <p className="mute">Every person on the roster is matched to a position and every position matches the roster.</p>
+                  : <ul className="todo">{left.map((i) => <li key={i.text}>{i.text}: <b>{i.n}</b> <button className="btn small" onClick={() => document.getElementById(i.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Go there</button></li>)}</ul>}
+              </section>)
+          })()}
+
+          <section className="card" id="sec-updates">
             <div className="ch"><h2>Updates to people already on the TO <span className="mute">({plan.updates.length})</span></h2><span className="mute small">{plan.unchanged} people are already up to date</span></div>
             {!plan.updates.length ? <p className="mute">Nothing to update.</p> : (
               <div className="tablewrap"><table>
@@ -133,7 +167,7 @@ export default function RosterImport(c: Ctx) {
           </section>
 
           {plan.matches.length > 0 && (
-            <section className="card">
+            <section className="card" id="sec-matches">
               <div className="ch"><h2>People on the TO without an Employee Common Id <span className="mute">({plan.matches.length})</span></h2><span className="mute small">Nothing here changes until you tick it. Ticking a match replaces the email with the roster email. Where there is no roster match, you can instead tick “Remove … and show as vacant”.</span></div>
               <div className="tablewrap"><table>
                 <thead><tr><th /><th>Position</th><th>Type</th><th>On the TO</th><th>Roster match</th></tr></thead>
@@ -157,7 +191,7 @@ export default function RosterImport(c: Ctx) {
             </section>
           )}
 
-          <section className="card">
+          <section className="card" id="sec-new">
             <div className="ch"><h2>On the roster but not on the TO <span className="mute">({newList.length})</span></h2><span className="mute small">{ready.length} ready · {skipped.length} ignored · {newList.length - ready.length - skipped.length} left for the next import</span></div>
             {!newList.length ? <p className="mute">Everyone on the roster is on the TO.</p> : (
               <>
@@ -215,7 +249,7 @@ export default function RosterImport(c: Ctx) {
           </section>
 
           {plan.missing.length > 0 && (
-            <section className="card">
+            <section className="card" id="sec-missing">
               <div className="ch"><h2>On the TO but not on the roster <span className="mute">({plan.missing.length})</span></h2>
                 <span className="mute small">Nothing is removed unless you tick it. Ticking removes the incumbent and shows the position as vacant.</span></div>
               <div className="row"><button className="btn small" onClick={() => setVacate(new Set([...vacate, ...plan.missing.map((p) => p.id)]))}>Tick all</button><button className="btn small" onClick={() => setVacate(new Set([...vacate].filter((id) => !plan.missing.some((p) => p.id === id))))}>Clear all</button></div>
