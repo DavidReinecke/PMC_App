@@ -298,7 +298,7 @@ foreach ($c in $Columns) {
 
 # existing choices whose label changes (the stored value stays the same)
 $Renames = @(
-  @('wfp_hiringaction', 'wfp_stage', 100000008, 'Offer', 'EOD date set')
+  ,@('wfp_hiringaction', 'wfp_stage', 100000008, 'Offer', 'EOD date set')
 )
 function Get-OptionLabel($table, $column, $value) {
   $u = "$ApiBase/EntityDefinitions(LogicalName='$table')/Attributes(LogicalName='$column')/Microsoft.Dynamics.CRM.PicklistAttributeMetadata?`$select=LogicalName&`$expand=OptionSet(`$select=Options)"
