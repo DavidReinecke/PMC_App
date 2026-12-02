@@ -2,7 +2,7 @@ import type { Position, RoleAssignment, RoleName } from './types'
 
 // Same rules as the canvas app's OnStart formulas.
 export interface Access {
-  isDAAll: boolean; isDA: boolean; isChief: boolean; isBudget: boolean; isPMC: boolean
+  isDAAll: boolean; isDA: boolean; isChief: boolean; isBudget: boolean; isPMC: boolean; isHR: boolean; canStage: boolean
   canSeeAll: boolean; canEditInc: boolean; canDetail: boolean
   canFund: boolean; canPMC: boolean; canRequest: boolean; canEditReports: boolean
 }
@@ -20,9 +20,11 @@ export function computeAccess(roles: RoleAssignment[]): Access {
   const isChief = has((r) => r.role === 'GW11+ approver' || r.role === 'GS/GW 10- approver')   // holds either approver role
   const isBudget = has((r) => r.role === 'Budget')
   const isPMC = has((r) => r.role === 'PMC member')
+  const isHR = has((r) => r.role === 'HR')
   const canPMC = isPMC || isDA || isChief
   return {
-    isDAAll, isDA, isChief, isBudget, isPMC,
+    isDAAll, isDA, isChief, isBudget, isPMC, isHR,
+    canStage: isHR || isDA,   // only HR (and data administrators) move a hiring action between stages, add notes and set the entry on duty date
     canSeeAll: isChief || isDAAll,
     canEditInc: isDA || isChief,
     canDetail: isDA || isChief,

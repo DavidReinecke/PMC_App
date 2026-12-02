@@ -20,7 +20,7 @@ const PAYPLAN = opts(['GS', 'GW', 'WG'])
 const EMPLOY = opts(['Full time', 'Career seasonal', 'Seasonal'])
 const POSSTATUS = opts(['Filled', 'Vacant'])
 const FUNDING = opts(['Approved', 'Pending', 'Not approved'])
-const STAGE = opts(['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'Offer'])
+const STAGE = opts(['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'Offer', 'Cancelled'])
 const PRIORITY = opts(['Critical', 'High', 'Medium', 'Low'])
 // The choice values already stored in Dataverse are kept. Older labels read as the new approver groups and roles,
 // so nothing has to be migrated: Area chief or deputy = GW11+ approver, the two assistant chiefs = GS/GW 10- approver.
@@ -36,7 +36,7 @@ const REQTYPE = opts(['Advertise vacancy', 'Add position'])
 const REQSTATUS = opts(['Submitted', 'Cleared', 'Returned', 'Withdrawn'])
 const UPDTYPE = opts(['Fill', 'Change incumbent', 'Vacate'])
 const UPDSTATUS = opts(['Pending', 'Applied', 'Rejected'])
-const ROLE = merged<RoleName>(['Budget', 'GW11+ approver', 'GW11+ approver', 'GS/GW 10- approver', 'GS/GW 10- approver', 'PMC member', 'Data administrator'])
+const ROLE = merged<RoleName>(['Budget', 'GW11+ approver', 'GW11+ approver', 'GS/GW 10- approver', 'GS/GW 10- approver', 'PMC member', 'Data administrator', 'HR'])
 const ASSIGN = opts(['Active', 'Ended'])
 
 // ---------------------------------------------------------------- helpers
@@ -50,7 +50,7 @@ interface Svc {
   delete(id: string): Promise<{ success: boolean; error?: unknown }>
 }
 
-const NEW_COLUMN = /wfp_(employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives|customtitle|reportstoposition)/i
+const NEW_COLUMN = /wfp_(employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives|customtitle|reportstoposition|hiringnotes)/i
 function fail(what: string, error: unknown): never {
   const msg = error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error ?? 'unknown error')
   const hint = NEW_COLUMN.test(msg) ? ' A new Dataverse column is missing. Add it as described in docs/CodeApp.md, then try again.' : ''
@@ -165,7 +165,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
   // ---- hiring
   const mapHA = (r: Row): HiringAction => ({
     id: r.wfp_hiringactionid, actionId: str(r.wfp_name), positionId: str(r._wfp_position_value), areaId: area(r),
-    stage: STAGE.toLabel(r.wfp_stage) ?? 'Draft', candidate: str(r.wfp_candidate), proposedGrade: str(r.wfp_proposedgrade), dutyLocation: str(r.wfp_dutylocation), incentives: str(r.wfp_incentives),
+    stage: STAGE.toLabel(r.wfp_stage) ?? 'Draft', candidate: str(r.wfp_candidate), proposedGrade: str(r.wfp_proposedgrade), dutyLocation: str(r.wfp_dutylocation), notes: str(r.wfp_hiringnotes), incentives: str(r.wfp_incentives),
     entryOnDuty: date(r.wfp_entryonduty),
     requestedPriority: PRIORITY.toLabel(r.wfp_requestedpriority) ?? null, approvedPriority: PRIORITY.toLabel(r.wfp_approvedpriority) ?? null,
     priorityBy: str(r.wfp_priorityby),
@@ -179,6 +179,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     if (has(a, 'candidate')) o.wfp_candidate = a.candidate
     if (has(a, 'proposedGrade')) o.wfp_proposedgrade = a.proposedGrade
     if (has(a, 'dutyLocation')) o.wfp_dutylocation = a.dutyLocation
+    if (has(a, 'notes')) o.wfp_hiringnotes = a.notes
     if (has(a, 'incentives')) o.wfp_incentives = a.incentives
     if (has(a, 'entryOnDuty')) o.wfp_entryonduty = a.entryOnDuty ?? null
     if (has(a, 'requestedPriority')) o.wfp_requestedpriority = a.requestedPriority ? PRIORITY.toNum[a.requestedPriority] : null

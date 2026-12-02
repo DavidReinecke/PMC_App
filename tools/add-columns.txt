@@ -38,9 +38,16 @@ $Columns = @(
   @('wfp_position',        'wfp_istop',            'Top position',       'bool', 'Yes for the top of the organization. A position with no supervisor that is not a top position is unassigned and is left off the org chart'),
   @('wfp_hiringaction',    'wfp_dutylocation',     'Duty location',      120, 'Where the selectee will work, given by the requestor with the selection'),
   @('wfp_hiringaction',    'wfp_incentives',       'Hiring incentives promised', 1000, 'Incentives promised to the selectee, for approval. None when there are none'),
+  @('wfp_hiringaction',    'wfp_hiringnotes',      'Hiring notes',       4000, 'HR notes shown to the requestor, one per line. Cancellation reasons are added here too'),
   @('wfp_positionrequest', 'wfp_reportstoposition','Will report to',     40,  'Add position requests: the id of the position the new position will report to'),
   @('wfp_positionrequest', 'wfp_backupname',       'Backup name',        120, 'Covers for the requestor'),
   @('wfp_positionrequest', 'wfp_backupemail',      'Backup email',       160, 'Sign-in email of the backup')
+)
+
+# choice options the app needs: table, column, expected value, label
+$Options = @(
+  @('wfp_hiringaction',   'wfp_stage', 100000009, 'Cancelled'),
+  @('wfp_roleassignment', 'wfp_role',  100000007, 'HR')
 )
 
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
@@ -247,6 +254,19 @@ function New-Column($table, $logical, $display, $len, $desc) {
   }
 }
 
+function Get-OptionValues($table, $column) {
+  $u = "$ApiBase/EntityDefinitions(LogicalName='$table')/Attributes(LogicalName='$column')/Microsoft.Dynamics.CRM.PicklistAttributeMetadata?`$select=LogicalName&`$expand=OptionSet(`$select=Options)"
+  try { $r = Invoke-RestMethod -Method Get -Uri $u -Headers $Headers }
+  catch { Fail "Could not read the choices of $table.$column (HTTP $(Status-Of $_)): $(Err-Text $_)" }
+  return @($r.OptionSet.Options | ForEach-Object { [int64]$_.Value })
+}
+function Add-Option($table, $column, $value, $label) {
+  $body = [ordered]@{ EntityLogicalName = $table; AttributeLogicalName = $column; Value = $value; Label = (New-Label $label); SolutionUniqueName = $SolutionName }
+  $bytes = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 10))
+  try { Invoke-RestMethod -Method Post -Uri "$ApiBase/InsertOptionValue" -Headers $Headers -ContentType 'application/json; charset=utf-8' -Body $bytes | Out-Null }
+  catch { Fail "Could not add the choice '$label' to $table.$column (HTTP $(Status-Of $_)): $(Err-Text $_)" }
+}
+
 # ---------------------------------------------------------------- 2. check the solution and tables
 Step 'Checking the environment'
 try {
@@ -270,6 +290,19 @@ foreach ($c in $Columns) {
   if ($Check) { Note "$table.$logical is MISSING (would create)"; continue }
   New-Column $table $logical $display $len $desc
   Ok "$table.$logical created"
+  $created++
+}
+
+Step 'Choices'
+foreach ($o in $Options) {
+  $table, $column, $value, $label = $o
+  $have = Get-OptionValues $table $column
+  if ($have -contains $value) { Ok "$table.$column already has '$label' ($value)"; continue }
+  $next = ($have | Measure-Object -Maximum).Maximum + 1
+  if ($next -ne $value) { Fail "$table.$column has choices up to $(($have | Measure-Object -Maximum).Maximum). The app expects '$label' to be $value. Add it by hand as the next choice and tell me the value." }
+  if ($Check) { Note "$table.$column is MISSING the choice '$label' (would add $value)"; continue }
+  Add-Option $table $column $value $label
+  Ok "$table.$column choice '$label' added ($value)"
   $created++
 }
 

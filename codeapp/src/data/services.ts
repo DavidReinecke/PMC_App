@@ -143,7 +143,7 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
     positionId = created.id
   }
   need(positionId, 'The request has no position.')
-  const existing = (await p.listHiringActions(r.areaId)).find((h) => h.positionId === positionId && h.stage !== 'Offer')
+  const existing = (await p.listHiringActions(r.areaId)).find((h) => h.positionId === positionId && h.stage !== 'Offer' && h.stage !== 'Cancelled')
   if (!existing) {
     const n = (await p.listHiringActions(r.areaId)).length + 1
     await p.createHiringAction({ actionId: `HA-${String(n).padStart(4, '0')}`, positionId: positionId!, areaId: r.areaId, stage: 'Cleared to advertise', candidate: '', proposedGrade: '', entryOnDuty: null, requestedPriority: r.priority, approvedPriority: approved, priorityBy: actor.name })
@@ -160,6 +160,30 @@ export function returnRequest(p: DataProvider, r: PositionRequest, comment: stri
 }
 
 // ---------- hiring ----------
+/** The step that sent the selection back, while the action is waiting for the requestor to respond. */
+export function returnedStep(h: Pick<HiringAction, 'id' | 'stage'>, steps: SelectionStep[]): SelectionStep | undefined {
+  if (h.stage !== 'Interviews') return undefined
+  const mine = steps.filter((s) => s.actionId === h.id)
+  const round = mine.reduce((m, s) => Math.max(m, s.round), 0)
+  return mine.find((s) => s.round === round && s.decision === 'Returned')
+}
+/** HR adds a note the requestor can read on the hiring action. */
+export async function addHiringNote(p: DataProvider, h: HiringAction, text: string, actor: Actor, roles: { role: RoleName }[]) {
+  needHR(roles)
+  need(text.trim(), 'Enter the note.')
+  const updated = await p.updateHiringAction(h.id, { notes: addComment(h.notes ?? '', text, actor) })
+  await log(p, h.areaId, 'Stage change', `${h.actionId}: HR note added`, actor.name)
+  return updated
+}
+/** The requestor (or backup) cancels the announcement. The position stays vacant and can be requested again. */
+export async function cancelAnnouncement(p: DataProvider, h: HiringAction, reason: string, actor: Actor, roles: { role: RoleName }[]) {
+  await needOwner(p, h, actor, roles)
+  need(ADVANCE_STAGES.includes(h.stage), 'Only an announcement that has not been sent for approval can be cancelled.')
+  need(reason.trim(), 'Enter the reason for cancelling.')
+  const updated = await p.updateHiringAction(h.id, { stage: 'Cancelled', notes: addComment(h.notes ?? '', `Announcement cancelled. ${reason.trim()}`, actor) })
+  await log(p, h.areaId, 'Stage change', `${h.actionId}: announcement cancelled`, actor.name, reason)
+  return updated
+}
 export const ADVANCE_STAGES: Stage[] = ['Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews']
 
 // Who owns a hiring action: the requestor (or backup) on the request that opened it. Data administrators can act on any.
@@ -206,8 +230,13 @@ export async function setBackup(p: DataProvider, r: PositionRequest, to: { name:
   return updated
 }
 
+/** Only HR (and data administrators) move a hiring action between stages. The app moves it automatically when a selection is submitted, approved or returned. */
+export const canStageAction = (roles: { role: RoleName }[]) => roles.some((r) => r.role === 'HR' || r.role === 'Data administrator')
+const needHR = (roles: { role: RoleName }[]) => need(canStageAction(roles), 'Only HR can do this.')
+
 export async function setStage(p: DataProvider, h: HiringAction, stage: Stage, actor: Actor, roles: { role: RoleName }[]) {
-  await needOwner(p, h, actor, roles)
+  needHR(roles)
+  need(ADVANCE_STAGES.includes(h.stage) && ADVANCE_STAGES.includes(stage), 'HR sets the stage while the announcement is open, before the selection goes to approval.')
   const updated = await p.updateHiringAction(h.id, { stage })
   await log(p, h.areaId, 'Stage change', `${h.actionId}: ${h.stage} to ${stage}`, actor.name)
   return updated
@@ -277,7 +306,7 @@ export async function decideStep(p: DataProvider, s: SelectionStep, approve: boo
 }
 
 export async function setEntryOnDuty(p: DataProvider, h: HiringAction, pos: Position, date: string, email: string, actor: Actor, roles: { role: RoleName }[]): Promise<{ filled: boolean }> {
-  await needOwner(p, h, actor, roles)
+  needHR(roles)
   need(h.stage === 'Selection approved' || h.stage === 'Offer', 'Selection must be approved first.')
   need(date, 'Choose an entry on duty date.')
   need(h.candidate, 'The action has no selected candidate.')

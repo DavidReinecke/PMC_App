@@ -13,7 +13,7 @@ export default function Approvals(c: Ctx) {
     return { h, s, r }
   }, [c.areaId], { h: [] as HiringAction[], s: [] as SelectionStep[], r: [] as PositionRequest[] })
   const [mineOnly, setMineOnly] = useState(false)
-  const actions = data.h.filter((h) => data.s.some((s) => s.actionId === h.id))
+  const actions = data.h.filter((h) => h.stage !== 'Cancelled' && data.s.some((s) => s.actionId === h.id))
   const decidable = (s: SelectionStep) => {
     const h = data.h.find((x) => x.id === s.actionId)
     return canDecide(s, c.roles, !!h && canWorkAction(h, data.r, c.user.email, c.roles))

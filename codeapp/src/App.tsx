@@ -40,6 +40,7 @@ const PREVIEWS: { label: string; person: Person; roles: RoleAssignment[] }[] = [
   { label: 'GS/GW 10- approver', person: { name: 'Priya Nandakumar', email: 'priya.nandakumar@example.gov' }, roles: [{ role: 'GS/GW 10- approver', areaId: 'area-nr', allAreas: false }] },
   { label: 'PMC member', person: { name: 'Riley Quinn', email: 'riley.quinn@example.gov' }, roles: [{ role: 'PMC member', areaId: 'area-nr', allAreas: false }] },
   { label: 'Approver + PMC member + Budget (several roles)', person: { name: 'Jordan Ellis', email: 'jordan.ellis@example.gov' }, roles: [{ role: 'GW11+ approver', areaId: 'area-nr', allAreas: false }, { role: 'PMC member', areaId: 'area-nr', allAreas: false }, { role: 'Budget', areaId: 'area-nr', allAreas: false }] },
+  { label: 'HR', person: { name: 'Casey Whitmore', email: 'casey.whitmore@example.gov' }, roles: [{ role: 'HR', areaId: 'area-nr', allAreas: false }] },
   { label: 'Requestor (any employee, no role)', person: { name: 'Colby Reyes', email: 'colby.reyes@example.gov' }, roles: [] },
   { label: 'Requestor with a hiring action (Sam Delgado)', person: { name: 'Sam Delgado', email: 'sam.delgado@example.gov' }, roles: [] },
   { label: 'Employee, no role', person: { name: 'Taylor Brooks', email: 'taylor.brooks@example.gov' }, roles: [] },
@@ -121,7 +122,7 @@ export default function App() {
 
   // Acting as one chosen role, or as all of the user's roles together
   const roleKeyOf = (r: RoleAssignment) => `${r.role}|${r.areaId ?? ''}|${r.allAreas ? 1 : 0}`
-  const ROLE_ORDER = ['Data administrator', 'GW11+ approver', 'GS/GW 10- approver', 'Budget', 'PMC member']
+  const ROLE_ORDER = ['Data administrator', 'GW11+ approver', 'GS/GW 10- approver', 'Budget', 'HR', 'PMC member']
   const sortedRoles = useMemo(() => [...allRoles].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)), [allRoles])
   // Everyone is a requestor. "requestor" means acting with no assigned role, to see what an ordinary user sees
   const activeKey = roleKey === 'requestor' || sortedRoles.some((r) => roleKeyOf(r) === roleKey) ? roleKey : sortedRoles[0] ? roleKeyOf(sortedRoles[0]) : 'requestor'

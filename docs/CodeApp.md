@@ -184,3 +184,10 @@ Each position has its OPM position title (`Title`) and an optional **custom titl
 An Add position request now requires **Who will this position report to?** (a position, chosen with the search picker). The approver sees it under "Will report to" in the request. When the request is approved the new position is created reporting to that position. If that position no longer exists, the new position is left Unassigned. The id is stored in a text column on Position Requests: `Will report to` (`wfp_reportstoposition`, text 40).
 
 All new columns are created by `tools/add-columns.txt`: Positions `Custom title` and `Top position`; Hiring Actions `Duty location` and `Hiring incentives promised`; Position Requests `Will report to`.
+
+## HR role, returned selections, cancel, notes, entry on duty
+- New **HR** role (Roles screen). Data administrators keep the same abilities. Only HR and data administrators can change the stage, add notes and set Entry on duty. The stage still moves automatically to Selection approval on submit, to Selection approved when everyone approves, and back to Interviews when returned.
+- Requestors submit their selection once HR sets Certificate issued or Interviews. HR notes show to the requestor on the action under Notes (stored one per line in `wfp_hiringnotes`).
+- When a selection is returned the requestor sees the approver, comment and three options: change the incentives, make a new selection, or cancel the announcement. Cancel needs a reason, sets the stage to **Cancelled** and frees the position.
+- Email on return: see `docs/ReturnedEmailFlow.md`.
+- Dataverse needs: column `wfp_hiringnotes`, stage choice `Cancelled` (100000009), role choice `HR` (100000007). `tools/add-columns.txt` adds all three (run with `-Check` first).

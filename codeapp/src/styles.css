@@ -219,3 +219,5 @@ input[type='number'] { background: var(--card); border: 1px solid var(--line); b
 textarea.inc { width: 100%; min-height: 70px; resize: vertical; }
 
 .titleedit { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .titleedit input { min-width: 200px; flex: 1 1 200px; } .btn.linkish { margin-left: 6px; opacity: .75; } tr:hover .btn.linkish { opacity: 1; }
+
+.notelist { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; } .choices { display: grid; gap: 6px; margin: 6px 0 10px; } .btn.bad { background: #8d2b2b; color: #fff; border-color: #8d2b2b; } .workpanel.hr { border-color: #5aa0d8; background: rgba(90,160,216,.07); }

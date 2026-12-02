@@ -34,14 +34,14 @@ export interface Position {
 }
 
 export type RoleName =
-  | 'Budget' | 'GW11+ approver' | 'GS/GW 10- approver' | 'PMC member' | 'Data administrator'
+  | 'Budget' | 'GW11+ approver' | 'GS/GW 10- approver' | 'PMC member' | 'HR' | 'Data administrator'
 
 export interface RoleAssignment { role: RoleName; areaId: string | null; allAreas: boolean }
 
 export interface Person { name: string; email: string }
 
 // ---- hiring ----
-export const STAGES = ['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'Offer'] as const
+export const STAGES = ['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'Offer', 'Cancelled'] as const
 export type Stage = (typeof STAGES)[number]
 
 export const PRIORITIES = ['Critical', 'High', 'Medium', 'Low'] as const
@@ -53,6 +53,7 @@ export interface HiringAction {
   requestedPriority: Priority | null   // rated by the requestor
   approvedPriority: Priority | null    // rated by PMC, a chief or a data administrator
   priorityBy: string
+  notes?: string          // HR notes, one per line as "Name (date): text". Shown to the requestor. Cancellation reasons are added here too. Needs a new column on Hiring Actions.
   dutyLocation?: string   // where the selectee will work, given with the selection. Needs a new column on Hiring Actions.
   incentives?: string     // hiring incentives promised to the selectee, for approval. "None" when there are none. Needs a new column.
 }
