@@ -144,6 +144,7 @@ export interface ImportResult { updated: number; idsSet: number; vacated: number
 const patchFor = (person: RosterPerson): Partial<Position> => ({
   employeeId: person.employeeId, incumbent: person.name, currentGrade: person.grade,
   ...(person.email ? { incumbentEmail: person.email } : {}),
+  ...(person.orgCode ? { orgCode: person.orgCode } : {}),
 })
 
 export async function applyRosterImport(p: DataProvider, areaId: string, d: ImportDecisions, positions: Position[], units: Unit[], actor: Actor, roles: { role: string }[]): Promise<ImportResult> {
@@ -192,7 +193,7 @@ export async function applyRosterImport(p: DataProvider, areaId: string, d: Impo
   let n = positions.reduce((m, x) => Math.max(m, parseInt(/^P-(\d+)$/.exec(x.positionId)?.[1] ?? '0', 10)), 0)
   const remember = new Map<string, Set<string>>()
   for (const a of d.assign) {
-    const base = { employeeId: a.person.employeeId, incumbent: a.person.name, incumbentEmail: a.person.email, currentGrade: a.person.grade, status: 'Filled' as const, previousIncumbent: '', vacantSince: null }
+    const base = { employeeId: a.person.employeeId, incumbent: a.person.name, incumbentEmail: a.person.email, currentGrade: a.person.grade, status: 'Filled' as const, previousIncumbent: '', vacantSince: null, ...(a.person.orgCode ? { orgCode: a.person.orgCode } : {}) }
     let unitId = a.unitId
     if (a.mode === 'fill') {
       const v = positions.find((x) => x.id === a.fillPositionId)!
@@ -223,13 +224,13 @@ export interface Expectation {
   label: string
   positionId?: string        // Position.id to look at
   employeeId?: string        // or find the position that holds this Employee Common Id
-  incumbent?: string; email?: string; grade?: string
+  incumbent?: string; email?: string; grade?: string; orgCode?: string
   vacant?: boolean
 }
 /** What the Table of Organization should look like after the decisions are applied. */
 export function expectationsFor(d: ImportDecisions): Expectation[] {
   const out: Expectation[] = []
-  const person = (label: string, positionId: string | undefined, pr: RosterPerson): Expectation => ({ label, positionId, employeeId: pr.employeeId, incumbent: pr.name, email: pr.email || undefined, grade: pr.grade || undefined })
+  const person = (label: string, positionId: string | undefined, pr: RosterPerson): Expectation => ({ label, positionId, employeeId: pr.employeeId, incumbent: pr.name, email: pr.email || undefined, grade: pr.grade || undefined, orgCode: pr.orgCode || undefined })
   for (const u of d.updates) out.push(person(`${u.position.positionId} updated for ${u.person.name}`, u.position.id, u.person))
   for (const x of d.ids) if (!d.updates.some((u) => u.position.id === x.position.id)) out.push(person(`${x.position.positionId} has the Employee Common Id for ${x.person.name}`, x.position.id, x.person))
   for (const v of d.vacate) out.push({ label: `${v.positionId} is vacant`, positionId: v.id, vacant: true })
@@ -250,6 +251,7 @@ export function verifyImport(expect: Expectation[], fresh: Position[]): { total:
       if (e.incumbent && pos.incumbent !== e.incumbent) bad.push('name was not saved')
       if (e.email && pos.incumbentEmail.toLowerCase() !== e.email) bad.push('email was not saved')
       if (e.grade && (pos.currentGrade ?? '') !== e.grade) bad.push('current grade was not saved')
+      if (e.orgCode && (pos.orgCode ?? '') !== e.orgCode) bad.push('org code was not saved')
     }
     if (bad.length) problems.push(`${e.label}: ${bad.join(', ')}`); else ok++
   }

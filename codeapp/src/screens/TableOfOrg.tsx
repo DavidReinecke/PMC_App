@@ -1,3 +1,4 @@
+import { orgName } from '@/data/orgCodes'
 import { useEffect, useMemo, useState } from 'react'
 import type { Detail, HiringAction } from '@/data/types'
 import { invalidSupervisors, setCustomTitle, setSupervisor } from '@/data/services'
@@ -51,7 +52,7 @@ export default function TableOfOrg(c: Props) {
       (rep === 'All' || (rep === 'Unassigned' ? isUnassigned(p) : !!p.isTop && !p.supervisorId)) &&
       (unit === 'All units' || p.unitName === unit) &&
       (effTitle === 'All titles' || displayTitle(p) === effTitle) &&
-      (!q || `${p.positionId} ${p.title} ${p.customTitle ?? ''} ${p.incumbent} ${p.employeeId ?? ''} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.customTitle ?? ''} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
+      (!q || `${p.positionId} ${p.orgCode ?? ''} ${orgName(p.orgCode)} ${p.title} ${p.customTitle ?? ''} ${p.incumbent} ${p.employeeId ?? ''} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.customTitle ?? ''} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
   }).sort((x, y) => x.positionId.localeCompare(y.positionId)), [positions, byId, detailers, q, status, unit, effTitle, rep])
   const unitNames = ['All units', ...Array.from(new Set([...units.map((u) => u.name), ...positions.map((p) => p.unitName)])).sort(compareUnits)]
 
@@ -146,7 +147,7 @@ export default function TableOfOrg(c: Props) {
                       </div>
                     )}
                   </td>
-                  <td>{p.unitName}</td>
+                  <td>{p.unitName}{p.orgCode && <span className="orgcode" title={orgName(p.orgCode) || 'Org code'}>{p.orgCode}</span>}</td>
                   <td>{p.payPlan}-{p.grade}</td>
                   <td>{p.employmentType}</td>
                   <td>{p.status === 'Vacant' ? p.fundingStatus : '—'}</td>

@@ -38,6 +38,7 @@ $Columns = @(
   @('wfp_position',        'wfp_istop',            'Top position',       'bool', 'Yes for the top of the organization. A position with no supervisor that is not a top position is unassigned and is left off the org chart'),
   @('wfp_hiringaction',    'wfp_dutylocation',     'Duty location',      120, 'Where the selectee will work, given by the requestor with the selection'),
   @('wfp_hiringaction',    'wfp_incentives',       'Hiring incentives promised', 1000, 'Incentives promised to the selectee, for approval. None when there are none'),
+  @('wfp_position',        'wfp_orgcode',          'Org code',           11, 'Org code from the weekly roster Org column, for example WFNR9130000. Set by the roster import'),
   @('wfp_hiringaction',    'wfp_hiringnotes',      'Hiring notes',       4000, 'HR notes shown to the requestor, one per line. Cancellation reasons are added here too'),
   @('wfp_positionrequest', 'wfp_reportstoposition','Will report to',     40,  'Add position requests: the id of the position the new position will report to'),
   @('wfp_positionrequest', 'wfp_backupname',       'Backup name',        120, 'Covers for the requestor'),

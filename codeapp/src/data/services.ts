@@ -84,6 +84,14 @@ export async function setSupervisor(p: DataProvider, pos: Position, target: stri
 }
 
 /** Give a position a custom title, shown instead of its OPM title. An empty title goes back to the OPM title. */
+export async function setOrgCode(p: DataProvider, pos: Position, code: string, roles: { role: RoleName }[]): Promise<Position> {
+  need(roles.some((r) => r.role === 'Data administrator'), 'Only a data administrator can change a position’s org code.')
+  const c = code.trim().toUpperCase()
+  need(c.length <= 11, 'An org code is 11 characters or fewer.')
+  if (c === (pos.orgCode ?? '')) return pos
+  return p.updatePosition(pos.id, { orgCode: c })
+}
+
 export async function setCustomTitle(p: DataProvider, pos: Position, title: string, roles: { role: RoleName }[]): Promise<Position> {
   need(roles.some((r) => r.role === 'Data administrator'), 'Only a data administrator can change a position’s title.')
   const t = title.trim()

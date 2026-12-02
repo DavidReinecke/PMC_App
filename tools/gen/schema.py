@@ -33,6 +33,7 @@ TABLES = [
              ('wfp_employeecommonid', 'Employee Common Id', 'text', 20, 'From the weekly roster. Everyone on the Table of Organization has one'),
              ('wfp_currentgrade', 'Current grade', 'text', 20, 'The incumbent own pay plan and grade from the roster, for example GS-12'),
              ('wfp_customtitle', 'Custom title', 'text', 120, 'Shown on the org chart and tables instead of the OPM position title. Belongs to the position'),
+             ('wfp_orgcode', 'Org code', 'text', 11, 'Org code from the weekly roster Org column, for example WFNR9130000. Set by the roster import'),
              ('wfp_istop', 'Top position', 'bool', None, 'Yes for the top of the organization. A position with no supervisor that is not a top position is unassigned and is left off the org chart')]),
   dict(name='wfp_hiringaction', display='Hiring Action', plural='Hiring Actions', primary=('wfp_name', 'Action ID', 30),
        desc='Tracks a vacancy from draft to offer, including the selected candidate.',

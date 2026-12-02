@@ -191,3 +191,11 @@ All new columns are created by `tools/add-columns.txt`: Positions `Custom title`
 - When a selection is returned the requestor sees the approver, comment and three options: change the incentives, make a new selection, or cancel the announcement. Cancel needs a reason, sets the stage to **Cancelled** and frees the position.
 - Email on return: see `docs/ReturnedEmailFlow.md`.
 - Dataverse needs: column `wfp_hiringnotes`, stage choice `Cancelled` (100000009), role choice `HR` (100000007). `tools/add-columns.txt` adds all three (run with `-Check` first).
+
+## Org codes and the tiered org chart
+- `src/data/orgCodes.ts` holds the Northern Rockies org codes and what each rolls up to (from WFS_NR_Org_codes.xlsx). Edit that list to change the structure.
+- Each position has an **Org code** (column `wfp_orgcode`). The roster import writes the roster Org column to it for every matched, filled or added position. A data administrator can also set it from the position drawer. Vacant positions keep the code they had; set the rest by hand.
+- The Tables of Organization show the org code beside the unit name (hover for the org name) and the search box finds codes and org names.
+- The org chart dropdown has **Units** and **Org codes and sub units**. Picking an org shows every position in it and in the orgs under it.
+- The chart is strictly top down: every reporting level is one tier, shaded and labeled, and a supervisor's direct reports always sit in one row.
+- Dataverse needs the `wfp_orgcode` column on Position. `tools/add-columns.txt` adds it.

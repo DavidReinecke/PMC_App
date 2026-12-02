@@ -3,7 +3,8 @@ import type { Position } from '@/data/types'
 import { FIRST_UNIT, compareUnits } from '@/data/sort'
 import { onChartIds } from '@/data/reporting'
 import { displayTitle, hasCustomTitle } from '@/data/titles'
-import { NH, NW, buildTree, computeLayout, linkPaths } from './orgLayout'
+import { NH, NW, TIER, buildTree, computeLayout, linkPaths } from './orgLayout'
+import { isUnderOrg, orgLabel, orgOptions } from '@/data/orgCodes'
 
 interface Props { positions: Position[]; unitNames: string[]; selectedId: string | null; onSelect: (id: string | null) => void; onShowUnassigned?: () => void }
 interface View { s: number; x: number; y: number }
@@ -22,9 +23,13 @@ const UNIT_TOP = '__unit_top__'
  * as a dimmed context card at the top. If the unit's top positions report to different people, a plain "unit" card
  * stands in as the root instead.
  */
+const ORG_PREFIX = 'org:'
 function scopeToUnit(all: Position[], unit: string): { positions: Position[]; ctx: Set<string> } {
   if (unit === ALL_UNITS) return { positions: all, ctx: new Set() }
-  const inUnit = all.filter((p) => p.unitName === unit)
+  const isOrg = unit.startsWith(ORG_PREFIX)
+  const code = isOrg ? unit.slice(ORG_PREFIX.length) : ''
+  const inUnit = isOrg ? all.filter((p) => isUnderOrg(p.orgCode, code)) : all.filter((p) => p.unitName === unit)
+  if (isOrg) unit = orgLabel(code)
   const ids = new Set(inUnit.map((p) => p.id))
   const outside = [...new Set(inUnit.filter((p) => p.supervisorId && !ids.has(p.supervisorId)).map((p) => p.supervisorId!))]
   const tops = inUnit.filter((p) => !p.supervisorId || !ids.has(p.supervisorId))
@@ -44,6 +49,7 @@ export default function OrgChart({ positions: everyPosition, unitNames: allUnitN
   const allPositions = useMemo(() => { const ids = onChartIds(everyPosition); return everyPosition.filter((p) => ids.has(p.id)) }, [everyPosition])
   const hidden = everyPosition.length - allPositions.length
   const unitNames = useMemo(() => allUnitNames.filter((u) => allPositions.some((p) => p.unitName === u)), [allUnitNames, allPositions])
+  const orgs = useMemo(() => orgOptions(allPositions.map((p) => p.orgCode)), [allPositions])
   const [unit, setUnit] = useState(() => (unitNames.includes(FIRST_UNIT) ? FIRST_UNIT : ALL_UNITS))
   // Positions load after the first render, so pick GA Staff once it appears. Only the first time.
   const defaulted = useRef(unitNames.includes(FIRST_UNIT))
@@ -91,8 +97,9 @@ export default function OrgChart({ positions: everyPosition, unitNames: allUnitN
 
   // First fit, then keep the chart fitted when the window changes size
   const fitted = useRef(false)
+  const refit = useRef(false)   // set by Expand all / Collapse so the chart refits once its new layout exists
   useEffect(() => { fitted.current = false }, [unit])   // refit the chart when the unit changes
-  useLayoutEffect(() => { if (layout && !fitted.current) { fitted.current = true; fit(false) } }, [layout, fit])
+  useLayoutEffect(() => { if (layout && (!fitted.current || refit.current)) { const anim = fitted.current; fitted.current = true; refit.current = false; fit(anim) } }, [layout, fit])
   useEffect(() => { const f = () => fit(false); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f) }, [fit])
 
   // Reveal the selected position: open its supervisors, then centre on it
@@ -131,9 +138,12 @@ export default function OrgChart({ positions: everyPosition, unitNames: allUnitN
     <div className="chart-wrap">
       {hidden > 0 && <div className="banner"><span><b>{hidden}</b> position{hidden > 1 ? 's are' : ' is'} not on the chart because {hidden > 1 ? 'they have' : 'it has'} no reports-to, or report{hidden > 1 ? '' : 's'} to a position that has none. {hidden > 1 ? 'They show' : 'It shows'} as Unassigned in the Tables of Organization.</span>{onShowUnassigned && <button className="btn small" onClick={onShowUnassigned}>Show them</button>}</div>}
       <div className="chart-bar">
-        <label className="inl">Unit <select value={unit} onChange={(e) => setUnit(e.target.value)}>{[ALL_UNITS, ...[...unitNames].sort(compareUnits)].map((u) => <option key={u}>{u}</option>)}</select></label>
-        <button className="btn" onClick={() => { openToDepth(99) ; setTimeout(() => fit(true), 0) }}>Expand all</button>
-        <button className="btn" onClick={() => { openToDepth(2); setTimeout(() => fit(true), 0) }}>Collapse to 2 levels</button>
+        <label className="inl">Unit <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+          <optgroup label="Units">{[ALL_UNITS, ...[...unitNames].sort(compareUnits)].map((u) => <option key={u} value={u}>{u}</option>)}</optgroup>
+          {orgs.length > 0 && <optgroup label="Org codes and sub units">{orgs.map((o) => <option key={o.code} value={ORG_PREFIX + o.code}>{'\u00a0\u00a0'.repeat(o.depth)}{o.name} ({o.code})</option>)}</optgroup>}
+        </select></label>
+        <button className="btn" onClick={() => { refit.current = true; openToDepth(99) }}>Expand all</button>
+        <button className="btn" onClick={() => { refit.current = true; openToDepth(2) }}>Collapse to 2 levels</button>
         <button className="btn" onClick={() => fit(true)}>Fit to screen</button>
         <div className="stats">
           <span>Positions <b>{counted.length}</b></span><span>Filled <b>{counted.length - vacant}</b></span>
@@ -151,6 +161,9 @@ export default function OrgChart({ positions: everyPosition, unitNames: allUnitN
       >
         <div className="hint">Click a position for details · drag to pan · scroll to zoom</div>
         <div className={'world' + (animate ? ' anim' : '')} style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.s})` }}>
+          {Array.from({ length: Math.round((layout.h - NH) / TIER) + 1 }, (_, d) => (
+            <div key={d} className={'tier' + (d % 2 ? ' alt' : '')} style={{ top: d * TIER - 28, height: TIER, width: layout.w + 800 }}><span>Tier {d + 1}</span></div>
+          ))}
           <svg className="links" width={layout.w} height={layout.h}>
             {paths.map((p, i) => <path key={i} d={p.d} className={p.on ? 'on' : ''} />)}
           </svg>

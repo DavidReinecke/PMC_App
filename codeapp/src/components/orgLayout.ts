@@ -1,9 +1,11 @@
 import type { Position } from '@/data/types'
 
 export const NW = 250, NH = 96, GX = 22
-const SP = 44, RG = 20, TOPGAP = 40
-/** A supervisor with more than this many direct reports gets two columns with a line between them. */
-export const SPLIT = 6
+const SP = 44, RG = 20, TOPGAP = 56
+/** Vertical distance between tiers. Every position at the same reporting depth sits on the same tier. */
+export const TIER = NH + TOPGAP
+/** Every supervisor's direct reports sit in one row, so each reporting level is a clean tier. */
+export const SPLIT = Number.POSITIVE_INFINITY
 
 export interface Pt { x: number; y: number }
 export type Link =

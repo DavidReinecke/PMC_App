@@ -50,7 +50,7 @@ interface Svc {
   delete(id: string): Promise<{ success: boolean; error?: unknown }>
 }
 
-const NEW_COLUMN = /wfp_(employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives|customtitle|reportstoposition|hiringnotes)/i
+const NEW_COLUMN = /wfp_(orgcode|employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives|customtitle|reportstoposition|hiringnotes)/i
 function fail(what: string, error: unknown): never {
   const msg = error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error ?? 'unknown error')
   const hint = NEW_COLUMN.test(msg) ? ' A new Dataverse column is missing. Add it as described in docs/CodeApp.md, then try again.' : ''
@@ -130,7 +130,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
       employmentType: EMPLOY.toLabel(r.wfp_employmenttype) ?? 'Full time',
       status: POSSTATUS.toLabel(r.wfp_status) ?? 'Vacant',
       incumbent: str(r.wfp_incumbent), incumbentEmail: str(r.wfp_incumbentemail).toLowerCase(), previousIncumbent: str(r.wfp_previousincumbent),
-      supervisorId: r._wfp_supervisor_value ? str(r._wfp_supervisor_value) : null, isTop: !!r.wfp_istop,
+      supervisorId: r._wfp_supervisor_value ? str(r._wfp_supervisor_value) : null, isTop: !!r.wfp_istop, orgCode: str(r.wfp_orgcode) || undefined,
       fundingStatus: FUNDING.toLabel(r.wfp_fundingstatus) ?? 'Approved',
       vacantSince: date(r.wfp_vacantsince),
       prepPercent: r.wfp_preppercent ?? null, premiumOverride: r.wfp_premiumoverride ?? null,
@@ -152,6 +152,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
     if (has(p, 'previousIncumbent')) o.wfp_previousincumbent = p.previousIncumbent
     if (has(p, 'supervisorId')) o['wfp_position_supervisor@odata.bind'] = bind('wfp_positions', p.supervisorId)
     if (has(p, 'isTop')) o.wfp_istop = !!p.isTop
+    if (has(p, 'orgCode')) o.wfp_orgcode = p.orgCode ?? ''
     if (has(p, 'customTitle')) o.wfp_customtitle = p.customTitle
     if (has(p, 'fundingStatus')) o.wfp_fundingstatus = FUNDING.toNum[p.fundingStatus!]
     if (has(p, 'vacantSince')) o.wfp_vacantsince = p.vacantSince ?? null

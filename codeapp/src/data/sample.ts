@@ -13,7 +13,8 @@ export const UNITS: Unit[] = [
   { id: 'unit-yellowstone-unit', name: 'Yellowstone Unit', areaId: 'area-nr' },
 ]
 
-export const POSITIONS: Position[] = [
+const SAMPLE_ORG: Record<string, string> = { 'Area Office': 'WFNR1000000', 'Big Hole Unit': 'WFNR9230000', 'Bitterroot Range Unit': 'WFNR9110000', 'Northern Plains Unit': 'WFNR9230000', 'Tongue River Unit': 'WFNR9220000', 'Triple Divide Unit': 'WFNR9120000', 'Yellowstone Unit': 'WFNR9130000' }
+export const POSITIONS: Position[] = ([
   { id: 'P-0001', positionId: 'P-0001', title: "Area Fire Chief", areaId: 'area-nr', unitId: 'unit-area-office', unitName: 'Area Office', payPlan: 'GS', grade: 15, series: '0301', employmentType: 'Full time', status: 'Filled', incumbent: "Dana Whitfield", incumbentEmail: "dana.whitfield@example.gov", previousIncumbent: "", supervisorId: null, isTop: true, fundingStatus: 'Approved', vacantSince: null },
   { id: 'P-0002', positionId: 'P-0002', title: "Deputy Area Fire Chief", areaId: 'area-nr', unitId: 'unit-area-office', unitName: 'Area Office', payPlan: 'GS', grade: 15, series: '0301', employmentType: 'Full time', status: 'Filled', incumbent: "Marcus Hale", incumbentEmail: "marcus.hale@example.gov", previousIncumbent: "", supervisorId: 'P-0001', fundingStatus: 'Approved', vacantSince: null },
   { id: 'P-0003', positionId: 'P-0003', title: "Assistant Chief - Operations", areaId: 'area-nr', unitId: 'unit-area-office', unitName: 'Area Office', payPlan: 'GW', grade: 14, series: '0456', employmentType: 'Full time', status: 'Vacant', incumbent: "", incumbentEmail: "", previousIncumbent: "", supervisorId: 'P-0001', fundingStatus: 'Approved', vacantSince: '2026-09-26' },
@@ -41,4 +42,4 @@ export const POSITIONS: Position[] = [
   { id: 'P-0025', positionId: 'P-0025', title: "Engine Captain", areaId: 'area-nr', unitId: 'unit-triple-divide-unit', unitName: 'Triple Divide Unit', payPlan: 'GS', grade: 7, series: '0462', employmentType: 'Seasonal', status: 'Vacant', incumbent: "", incumbentEmail: "", previousIncumbent: "", supervisorId: 'P-0013', fundingStatus: 'Approved', vacantSince: '2026-10-28' },
   { id: 'P-0026', positionId: 'P-0026', title: "Assistant Fire Management Officer", areaId: 'area-nr', unitId: 'unit-big-hole-unit', unitName: 'Big Hole Unit', payPlan: 'GS', grade: 12, series: '0456', employmentType: 'Full time', status: 'Filled', incumbent: "Evan Whitehorse", incumbentEmail: "evan.whitehorse@example.gov", previousIncumbent: "", supervisorId: 'P-0014', fundingStatus: 'Approved', vacantSince: null },
   { id: 'P-0027', positionId: 'P-0027', title: "Hotshot Superintendent", areaId: 'area-nr', unitId: 'unit-big-hole-unit', unitName: 'Big Hole Unit', payPlan: 'GS', grade: 13, series: '0462', employmentType: 'Full time', status: 'Filled', incumbent: "Ada Lindqvist", incumbentEmail: "ada.lindqvist@example.gov", previousIncumbent: "", supervisorId: 'P-0014', fundingStatus: 'Approved', vacantSince: null },
-]
+] as Position[]).map((p) => ({ ...p, orgCode: SAMPLE_ORG[p.unitName] }))

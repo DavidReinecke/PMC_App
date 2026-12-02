@@ -8,6 +8,7 @@ export interface Area { id: string; name: string; code: string }
 export interface Unit { id: string; name: string; areaId: string; rosterOrgCodes?: string[] }   // Org codes from the weekly roster that belong to this unit. Needs a new Units column.
 
 export interface Position {
+  orgCode?: string           // roster Org code, for example WFNR9130000 (column wfp_orgcode)
   id: string                 // Dataverse row id
   positionId: string         // wfp_name, for example P-0001
   title: string

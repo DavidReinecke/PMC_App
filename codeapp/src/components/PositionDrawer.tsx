@@ -1,3 +1,4 @@
+import { ORG_CODES, orgName } from '@/data/orgCodes'
 import { useEffect, useState } from 'react'
 import type { Position } from '@/data/types'
 import { descendantIds, type Access } from '@/data/access'
@@ -16,11 +17,12 @@ interface Props {
   onSetSupervisor?: (p: Position, supervisorId: string | null) => Promise<void>
   /** Data administrators only. An empty title goes back to the OPM position title. */
   onSetCustomTitle?: (p: Position, title: string) => Promise<void>
+  onSetOrgCode?: (p: Position, code: string) => Promise<void>
 }
 
 const daysSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 86400000)) : 0)
 
-export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle }: Props) {
+export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle, onSetOrgCode }: Props) {
   const vac = p.status === 'Vacant'
   const reports = all.filter((x) => x.supervisorId === p.id).sort((a, b) => a.positionId.localeCompare(b.positionId))
   const sibs = p.supervisorId ? all.filter((x) => x.supervisorId === p.supervisorId).sort((a, b) => a.positionId.localeCompare(b.positionId)) : [p]
@@ -100,6 +102,11 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
           <dl className="grid">
             <div><dt>Position ID</dt><dd className="mono">{p.positionId}</dd></div>
             <div><dt>Unit</dt><dd>{p.unitName}</dd></div>
+            <div><dt>Org code</dt><dd>{access.isDA && onSetOrgCode ? (
+              <select aria-label="Org code" value={p.orgCode ?? ''} onChange={async (e) => { setErr(''); try { await onSetOrgCode(p, e.target.value) } catch (x) { setErr(x instanceof Error ? x.message : 'The org code could not be saved.') } }}>
+                <option value="">Not set</option>
+                {ORG_CODES.map((o) => <option key={o.code} value={o.code}>{'\u00a0\u00a0'.repeat(o.depth)}{o.name} ({o.code})</option>)}
+              </select>) : p.orgCode ? <>{orgName(p.orgCode)} <span className="orgcode">{p.orgCode}</span></> : '—'}</dd></div>
             <div><dt>Pay plan and grade</dt><dd>{p.payPlan}-{p.grade}</dd></div>
             {p.series && <div><dt>Series</dt><dd>{p.series}</dd></div>}
             <div><dt>Employment type</dt><dd>{p.employmentType}</dd></div>
