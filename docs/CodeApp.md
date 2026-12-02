@@ -209,3 +209,4 @@ All new columns are created by `tools/add-columns.txt`: Positions `Custom title`
 
 ## Selection approval steps
 A submitted selection has two steps: the requestor (marked Approved automatically when they submit, so they never approve their own selection) and the final approver for the grade (GW11+ approver or GS/GW 10- approver), who is Pending. There is no Budget step. Selections routed before this change keep their three steps and finish as before.
+- Fully approved selections leave the PMC tab's Selection approvals list and appear under Onboarding on the Vacancies & Hiring tab. Returned selections stay visible.
