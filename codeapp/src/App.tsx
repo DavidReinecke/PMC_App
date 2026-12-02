@@ -4,6 +4,7 @@ import type { DataProvider } from './data/provider'
 import { createSampleProvider } from './data/sampleProvider'
 import { createDataverseProvider } from './data/dataverseProvider'
 import { begin, trackProvider } from './ui/busy'
+import { UNASSIGNED } from './data/reporting'
 import LoadingOverlay from './components/LoadingOverlay'
 import { computeAccess } from './data/access'
 import { getHostUser } from './host'
@@ -48,6 +49,7 @@ export default function App() {
   const [host, setHost] = useState<Person | null | undefined>(undefined)
   const [preview, setPreview] = useState(0)
   const [tab, setTab] = useState<Tab>('chart')
+  const [toPreset, setToPreset] = useState<'unassigned' | ''>('')
   const [areas, setAreas] = useState<Area[]>([])
   const [areaId, setAreaId] = useState('')
   const [units, setUnits] = useState<Unit[]>([])
@@ -139,7 +141,7 @@ export default function App() {
     await setSupervisor(provider, p, supervisorId, positions)
     await load()
     const boss = positions.find((x) => x.id === supervisorId)
-    notify(boss ? `${p.positionId} now reports to ${boss.positionId} ${boss.title}.` : `${p.positionId} is now a top position.`)
+    notify(boss ? `${p.positionId} now reports to ${boss.positionId} ${boss.title}.` : supervisorId === UNASSIGNED ? `${p.positionId} is now unassigned and is left off the org chart.` : `${p.positionId} is now a top position.`)
   }
 
   const notify = useCallback((m: string) => { setNotice(m); setTimeout(() => setNotice(''), 5000) }, [])
@@ -199,8 +201,8 @@ export default function App() {
       {notice && <div className="toast" role="status">{notice}</div>}
       <main className={'stage' + (showDrawer ? ' with-drawer' : '')}>
         <section className="main">
-          {tab === 'chart' && <OrgChart positions={positions} unitNames={[...new Set(positions.map((p) => p.unitName))].sort()} selectedId={selectedId} onSelect={setSelectedId} />}
-          {tab === 'toe' && <TableOfOrg {...ctx} details={details} hiring={hiring} selectedId={selectedId} onSelect={setSelectedId} />}
+          {tab === 'chart' && <OrgChart positions={positions} unitNames={[...new Set(positions.map((p) => p.unitName))].sort()} selectedId={selectedId} onSelect={setSelectedId} onShowUnassigned={() => { setToPreset('unassigned'); setTab('toe') }} />}
+          {tab === 'toe' && <TableOfOrg {...ctx} details={details} hiring={hiring} selectedId={selectedId} onSelect={setSelectedId} preset={toPreset} onPresetUsed={() => setToPreset('')} />}
           {tab === 'vac' && <Vacancies {...ctx} />}
           {tab === 'labor' && <Labor {...ctx} />}
           {tab === 'pmc' && <Pmc {...ctx} />}

@@ -1,5 +1,6 @@
 // Business rules. They use only the primitive operations on DataProvider, so they behave the same
 // against sample data and Dataverse. Each function throws an Error with a plain message when a rule is broken.
+import { UNASSIGNED, reportPatch, reportState } from './reporting'
 import type { DataProvider } from './provider'
 import { approverRoleFor, approvesGrade, descendantIds } from './access'
 import type {
@@ -72,14 +73,14 @@ export async function decideIncumbentUpdate(p: DataProvider, u: IncumbentUpdate,
 /** Position ids that may NOT become the supervisor of `pos`: itself and everyone below it. */
 export const invalidSupervisors = (pos: Position, all: Position[]) => descendantIds(new Set([pos.id]), all)
 
-/** Change who `pos` reports to. Pass null to make it a top position. Returns the updated rows. */
-export async function setSupervisor(p: DataProvider, pos: Position, supervisorId: string | null, all: Position[]): Promise<Position> {
-  if (supervisorId === pos.supervisorId) return pos
-  if (supervisorId) {
-    need(all.some((x) => x.id === supervisorId), 'That supervisor position was not found.')
-    need(!invalidSupervisors(pos, all).has(supervisorId), `${pos.positionId} cannot report to itself or to one of its own direct or indirect reports.`)
+/** Change who `pos` reports to. Pass null to make it a top position, or UNASSIGNED to say no one is assigned yet. */
+export async function setSupervisor(p: DataProvider, pos: Position, target: string | null, all: Position[]): Promise<Position> {
+  if (target === reportState(pos)) return pos
+  if (target && target !== UNASSIGNED) {
+    need(all.some((x) => x.id === target), 'That supervisor position was not found.')
+    need(!invalidSupervisors(pos, all).has(target), `${pos.positionId} cannot report to itself or to one of its own direct or indirect reports.`)
   }
-  return p.updatePosition(pos.id, { supervisorId })
+  return p.updatePosition(pos.id, reportPatch(target, !!pos.isTop))
 }
 
 // ---------- PMC requests ----------

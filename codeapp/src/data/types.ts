@@ -22,7 +22,8 @@ export interface Position {
   incumbent: string
   incumbentEmail: string
   previousIncumbent: string
-  supervisorId: string | null   // Position.id of the supervisor position
+  supervisorId: string | null   // Position.id of the supervisor position. With no supervisor the position is a top position only when isTop is true, otherwise it is unassigned.
+  isTop?: boolean               // Marked as a top position (reports to no one). Needs a new column on Positions.
   fundingStatus: FundingStatus
   vacantSince: string | null    // ISO date. Needs a new column on Positions.
   prepPercent?: number | null      // 0-100 share funded by Preparedness. null uses the area default. Needs a new column.

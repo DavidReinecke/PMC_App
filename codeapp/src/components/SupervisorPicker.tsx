@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Position } from '@/data/types'
+import { UNASSIGNED } from '@/data/reporting'
 
 export const positionLabel = (p: Position) => `${p.positionId} · ${p.title} — ${p.status === 'Filled' && p.incumbent ? p.incumbent : 'Vacant'}`
 const LIMIT = 40
@@ -13,10 +14,12 @@ interface Props {
   autoFocus?: boolean
   placeholder?: string
   allowTop?: boolean
+  /** Offer "Unassigned" (picked as UNASSIGNED). A position with no supervisor and not marked top stays off the org chart. */
+  allowUnassigned?: boolean
 }
 
 /** Type a position number, title or person's name to find a supervisor, then click or press Enter. */
-export default function SupervisorPicker({ positions, exclude, onPick, onCancel, autoFocus, placeholder = 'Search by position number, title or name…', allowTop = true }: Props) {
+export default function SupervisorPicker({ positions, exclude, onPick, onCancel, autoFocus, placeholder = 'Search by position number, title or name…', allowTop = true, allowUnassigned = true }: Props) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(!!autoFocus)
   const [hi, setHi] = useState(0)
@@ -38,8 +41,11 @@ export default function SupervisorPicker({ positions, exclude, onPick, onCancel,
     scored.sort((a, b) => a.s - b.s || a.p.positionId.localeCompare(b.p.positionId))
     return { rows: scored.slice(0, LIMIT).map((x) => x.p), total: scored.length }
   }, [positions, exclude, q])
-  const showTop = allowTop && !q.trim()
-  const count = rows.length + (showTop ? 1 : 0)
+  const leads = q.trim() ? [] : [
+    ...(allowUnassigned ? [{ key: 'un', label: '— Unassigned (no one yet, left off the org chart) —', v: UNASSIGNED as string | null }] : []),
+    ...(allowTop ? [{ key: 'top', label: '— Top position (reports to no one) —', v: null as string | null }] : []),
+  ]
+  const count = rows.length + leads.length
   useEffect(() => { setHi(0) }, [q])
 
   // The list floats above the table so a scrolling table cannot clip it
@@ -59,7 +65,7 @@ export default function SupervisorPicker({ positions, exclude, onPick, onCancel,
   useEffect(() => { if (autoFocus) input.current?.focus() }, [autoFocus])
 
   function pick(i: number) {
-    if (showTop && i === 0) { onPick(null) } else { const p = rows[i - (showTop ? 1 : 0)]; if (p) onPick(p.id) }
+    if (i < leads.length) onPick(leads[i].v); else { const p = rows[i - leads.length]; if (p) onPick(p.id) }
     setQ(''); setOpen(false)
   }
   function onKey(e: React.KeyboardEvent) {
@@ -76,9 +82,9 @@ export default function SupervisorPicker({ positions, exclude, onPick, onCancel,
         placeholder={placeholder} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKey} />
       {open && rect && (
         <ul className="sp-list" role="listbox" style={{ top: rect.top, left: rect.left, width: rect.width, maxHeight: rect.maxH }}>
-          {showTop && <li role="option" aria-selected={hi === 0} className={'sp-top' + (hi === 0 ? ' on' : '')} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(0)} onClick={() => pick(0)}>— Top position (reports to no one) —</li>}
+          {leads.map((l, i) => <li key={l.key} role="option" aria-selected={hi === i} className={'sp-top' + (hi === i ? ' on' : '')} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(i)} onClick={() => pick(i)}>{l.label}</li>)}
           {rows.map((p, i) => {
-            const idx = i + (showTop ? 1 : 0)
+            const idx = i + leads.length
             return (
               <li key={p.id} role="option" aria-selected={hi === idx} className={hi === idx ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(idx)} onClick={() => pick(idx)}>
                 <span className="mono">{p.positionId}</span> <span>{p.title}</span>

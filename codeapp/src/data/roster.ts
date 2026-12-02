@@ -1,6 +1,7 @@
 import type { EmploymentType, PayPlan, Position, Unit } from './types'
 import { invalidSupervisors, need, normId, today, type Actor } from './services'
 import type { DataProvider } from './provider'
+import { UNASSIGNED, reportPatch } from './reporting'
 
 // Weekly roster import. The roster is a spreadsheet exported from the HR system. It is read in the browser and only
 // the fields below are kept. Pay, birth and retirement columns are never read.
@@ -126,7 +127,8 @@ export interface NewAssignment {
   person: RosterPerson
   mode: 'create' | 'fill'
   fillPositionId?: string          // Position.id of the vacant position to fill
-  title: string; unitId: string; supervisorId: string | null
+  title: string; unitId: string
+  supervisorId?: string | null     // a Position.id; null for a top position; left out for unassigned
   payPlan: PayPlan; grade: number; employmentType: EmploymentType
 }
 export interface ImportDecisions {
@@ -194,14 +196,14 @@ export async function applyRosterImport(p: DataProvider, areaId: string, d: Impo
     let unitId = a.unitId
     if (a.mode === 'fill') {
       const v = positions.find((x) => x.id === a.fillPositionId)!
-      await p.updatePosition(v.id, { ...base, supervisorId: a.supervisorId }); res.filled++
+      await p.updatePosition(v.id, { ...base, ...reportPatch(a.supervisorId === undefined ? UNASSIGNED : a.supervisorId, !!v.isTop) }); res.filled++
       unitId = v.unitId
     } else {
       const unit = units.find((u) => u.id === a.unitId)
       n++
       await p.createPosition({
         positionId: `P-${String(n).padStart(4, '0')}`, title: a.title.trim(), areaId, unitId: a.unitId, unitName: unit?.name ?? '', payPlan: a.payPlan, grade: a.grade, series: '',
-        employmentType: a.employmentType, supervisorId: a.supervisorId, fundingStatus: 'Approved', ...base,
+        employmentType: a.employmentType, supervisorId: a.supervisorId ?? null, ...(a.supervisorId === null ? { isTop: true } : {}), fundingStatus: 'Approved', ...base,
       }); res.added++
     }
     if (d.rememberUnits && a.person.orgCode && unitId) remember.set(unitId, (remember.get(unitId) ?? new Set()).add(a.person.orgCode))

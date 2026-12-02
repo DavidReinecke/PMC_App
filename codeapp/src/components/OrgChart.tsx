@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Position } from '@/data/types'
 import { FIRST_UNIT, compareUnits } from '@/data/sort'
+import { onChartIds } from '@/data/reporting'
 import { NH, NW, buildTree, computeLayout, linkPaths } from './orgLayout'
 
-interface Props { positions: Position[]; unitNames: string[]; selectedId: string | null; onSelect: (id: string | null) => void }
+interface Props { positions: Position[]; unitNames: string[]; selectedId: string | null; onSelect: (id: string | null) => void; onShowUnassigned?: () => void }
 interface View { s: number; x: number; y: number }
 
 function daysSince(iso: string | null) {
@@ -37,7 +38,11 @@ function scopeToUnit(all: Position[], unit: string): { positions: Position[]; ct
   return { positions: inUnit, ctx: new Set() }
 }
 
-export default function OrgChart({ positions: allPositions, unitNames, selectedId, onSelect }: Props) {
+export default function OrgChart({ positions: everyPosition, unitNames: allUnitNames, selectedId, onSelect, onShowUnassigned }: Props) {
+  // Only positions that can be reached from a top position are drawn. Positions with no reports-to stay off the chart.
+  const allPositions = useMemo(() => { const ids = onChartIds(everyPosition); return everyPosition.filter((p) => ids.has(p.id)) }, [everyPosition])
+  const hidden = everyPosition.length - allPositions.length
+  const unitNames = useMemo(() => allUnitNames.filter((u) => allPositions.some((p) => p.unitName === u)), [allUnitNames, allPositions])
   const [unit, setUnit] = useState(() => (unitNames.includes(FIRST_UNIT) ? FIRST_UNIT : ALL_UNITS))
   // Positions load after the first render, so pick GA Staff once it appears. Only the first time.
   const defaulted = useRef(unitNames.includes(FIRST_UNIT))
@@ -103,7 +108,10 @@ export default function OrgChart({ positions: allPositions, unitNames, selectedI
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId])
 
-  if (!layout) return <div className="empty-state">No positions yet.</div>
+  if (!layout) return (
+    <div className="empty-state">
+      {everyPosition.length ? <>No positions can be drawn yet. Mark the top of the organization (for example the Area Fire Chief) as a <b>Top position</b>, and set who each position reports to, in the Tables of Organization.{onShowUnassigned && <> <button className="btn" onClick={onShowUnassigned}>Open the unassigned positions</button></>}</> : 'No positions yet.'}
+    </div>)
   const paths = linkPaths(layout, onPath)
 
   const zoomAt = (f: number, cx: number, cy: number) => setView((v) => {
@@ -120,6 +128,7 @@ export default function OrgChart({ positions: allPositions, unitNames, selectedI
 
   return (
     <div className="chart-wrap">
+      {hidden > 0 && <div className="banner"><span><b>{hidden}</b> position{hidden > 1 ? 's are' : ' is'} not on the chart because {hidden > 1 ? 'they have' : 'it has'} no reports-to, or report{hidden > 1 ? '' : 's'} to a position that has none. {hidden > 1 ? 'They show' : 'It shows'} as Unassigned in the Tables of Organization.</span>{onShowUnassigned && <button className="btn small" onClick={onShowUnassigned}>Show them</button>}</div>}
       <div className="chart-bar">
         <label className="inl">Unit <select value={unit} onChange={(e) => setUnit(e.target.value)}>{[ALL_UNITS, ...[...unitNames].sort(compareUnits)].map((u) => <option key={u}>{u}</option>)}</select></label>
         <button className="btn" onClick={() => { openToDepth(99) ; setTimeout(() => fit(true), 0) }}>Expand all</button>

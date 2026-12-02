@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Detail, HiringAction } from '@/data/types'
 import { invalidSupervisors, setSupervisor } from '@/data/services'
+import { UNASSIGNED, isUnassigned, reportState } from '@/data/reporting'
 import { Tag, useAction, type Ctx } from '@/ui/kit'
 import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
 import { compareUnits } from '@/data/sort'
 import { STAGE_TONE } from './Vacancies'
 
-interface Props extends Ctx { details: Detail[]; hiring: HiringAction[]; selectedId: string | null; onSelect: (id: string) => void }
+interface Props extends Ctx { details: Detail[]; hiring: HiringAction[]; selectedId: string | null; onSelect: (id: string) => void; preset?: 'unassigned' | ''; onPresetUsed?: () => void }
 const daysSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 86400000)) : 0)
 export default function TableOfOrg(c: Props) {
   const { positions, units, details, hiring, selectedId, onSelect, access } = c
@@ -14,6 +15,8 @@ export default function TableOfOrg(c: Props) {
   const [status, setStatus] = useState<'All' | 'Filled' | 'Vacant'>('All')
   const [unit, setUnit] = useState('All units')
   const [title, setTitle] = useState('All titles')
+  const [rep, setRep] = useState<'All' | 'Unassigned' | 'Top'>(c.preset === 'unassigned' ? 'Unassigned' : 'All')
+  useEffect(() => { if (c.preset === 'unassigned') { setRep('Unassigned'); c.onPresetUsed?.() } }, [c.preset]) // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState<string | null>(null)     // position id whose Reports to is being changed
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [bulkKey, setBulkKey] = useState(0)
@@ -42,10 +45,11 @@ export default function TableOfOrg(c: Props) {
   const rows = useMemo(() => positions.filter((p) => {
     const boss = p.supervisorId ? byId.get(p.supervisorId) : undefined
     return (status === 'All' || p.status === status) &&
+      (rep === 'All' || (rep === 'Unassigned' ? isUnassigned(p) : !!p.isTop && !p.supervisorId)) &&
       (unit === 'All units' || p.unitName === unit) &&
       (effTitle === 'All titles' || p.title === effTitle) &&
       (!q || `${p.positionId} ${p.title} ${p.incumbent} ${p.employeeId ?? ''} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
-  }).sort((x, y) => x.positionId.localeCompare(y.positionId)), [positions, byId, detailers, q, status, unit, effTitle])
+  }).sort((x, y) => x.positionId.localeCompare(y.positionId)), [positions, byId, detailers, q, status, unit, effTitle, rep])
   const unitNames = ['All units', ...Array.from(new Set([...units.map((u) => u.name), ...positions.map((p) => p.unitName)])).sort(compareUnits)]
 
   const canEdit = access.canEditReports
@@ -59,15 +63,15 @@ export default function TableOfOrg(c: Props) {
     const ok = await a.run(async () => {
       for (const id of ids) {
         const pos = cur.find((x) => x.id === id)!
-        if (pos.supervisorId === supervisorId) continue
+        if (reportState(pos) === supervisorId) continue
         const updated = await setSupervisor(c.provider, pos, supervisorId, cur)
         cur = cur.map((x) => (x.id === updated.id ? updated : x)); moved++
       }
     })
     if (moved) await c.reload()
     if (ok) {
-      const sup = supervisorId ? byId.get(supervisorId) : null
-      c.notify(moved ? `${moved} position${moved > 1 ? 's' : ''} now ${sup ? `report${moved > 1 ? '' : 's'} to ${sup.positionId} ${sup.title}` : 'at the top of the organization'}.` : 'No change.')
+      const sup = supervisorId && supervisorId !== UNASSIGNED ? byId.get(supervisorId) : null
+      c.notify(moved ? `${moved} position${moved > 1 ? 's' : ''} now ${sup ? `report${moved > 1 ? '' : 's'} to ${sup.positionId} ${sup.title}` : supervisorId === UNASSIGNED ? 'unassigned (left off the org chart)' : 'at the top of the organization'}.` : 'No change.')
       setEditing(null); setChecked(new Set()); setBulkKey((k) => k + 1)
     }
   }
@@ -80,6 +84,7 @@ export default function TableOfOrg(c: Props) {
         <input className="search" placeholder="Search position, title, person or supervisor" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Unit">{unitNames.map((u) => <option key={u}>{u}</option>)}</select>
         <select value={effTitle} onChange={(e) => setTitle(e.target.value)} aria-label="Title"><option>All titles</option>{titleOptions.map(([t, n]) => <option key={t} value={t}>{t} ({n})</option>)}</select>
+        <select value={rep} onChange={(e) => setRep(e.target.value as 'All' | 'Unassigned' | 'Top')} aria-label="Reports to"><option value="All">Reports to: any</option><option value="Unassigned">Unassigned ({positions.filter(isUnassigned).length})</option><option value="Top">Top positions</option></select>
         <div className="seg" role="group" aria-label="Status">
           {(['All', 'Filled', 'Vacant'] as const).map((s) => <button key={s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>{s}</button>)}
         </div>
@@ -89,7 +94,7 @@ export default function TableOfOrg(c: Props) {
         <div className="bulkbar">
           <b>{checked.size} selected</b>
           <span>Move to report to</span>
-          <SupervisorPicker key={bulkKey} positions={positions} exclude={bulkExclude} onPick={(id) => { if (window.confirm(`Move ${checked.size} position${checked.size > 1 ? 's' : ''} to report to ${id ? positionLabel(byId.get(id)!) : 'no one (top positions)'}?`)) move([...checked], id) }} />
+          <SupervisorPicker key={bulkKey} positions={positions} exclude={bulkExclude} onPick={(id) => { if (window.confirm(`Move ${checked.size} position${checked.size > 1 ? 's' : ''} to report to ${id === UNASSIGNED ? 'no one yet (unassigned, left off the org chart)' : id ? positionLabel(byId.get(id)!) : 'no one (top positions)'}?`)) move([...checked], id) }} />
           <button className="btn small" onClick={() => setChecked(new Set())}>Clear selection</button>
         </div>
       )}
@@ -114,7 +119,7 @@ export default function TableOfOrg(c: Props) {
                       <SupervisorPicker autoFocus positions={positions} exclude={invalidSupervisors(p, positions)} onPick={(id) => move([p.id], id)} onCancel={() => { if (!a.busy) setEditing(null) }} />
                     ) : (
                       <div className="repline">
-                        <span>{boss ? <>{boss.positionId} · {boss.title}<div className="mute small">{boss.status === 'Filled' ? boss.incumbent : 'Vacant'}</div></> : <span className="mute">— Top position —</span>}</span>
+                        <span>{boss ? <>{boss.positionId} · {boss.title}<div className="mute small">{boss.status === 'Filled' ? boss.incumbent : 'Vacant'}</div></> : p.isTop ? <span className="mute">— Top position —</span> : <Tag tone="warn">Unassigned</Tag>}</span>
                         {canEdit && <button className="btn small" disabled={a.busy} onClick={(e) => { e.stopPropagation(); setEditing(p.id) }}>Change</button>}
                       </div>
                     )}

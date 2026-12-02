@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Position } from '@/data/types'
 import { descendantIds, type Access } from '@/data/access'
+import { UNASSIGNED, reportState } from '@/data/reporting'
 import SupervisorPicker, { positionLabel } from './SupervisorPicker'
 
 interface Props {
@@ -10,7 +11,7 @@ interface Props {
   onSelect: (id: string) => void
   onClose: () => void
   onSetIncumbent: (p: Position, name: string | null, email: string, employeeId: string) => Promise<void>
-  /** Data administrators only. Pass null to make the position a top position. */
+  /** Data administrators only. Pass null to make the position a top position, or UNASSIGNED to say no one is assigned yet. */
   onSetSupervisor?: (p: Position, supervisorId: string | null) => Promise<void>
 }
 
@@ -20,6 +21,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
   const vac = p.status === 'Vacant'
   const reports = all.filter((x) => x.supervisorId === p.id).sort((a, b) => a.positionId.localeCompare(b.positionId))
   const sibs = p.supervisorId ? all.filter((x) => x.supervisorId === p.supervisorId).sort((a, b) => a.positionId.localeCompare(b.positionId)) : [p]
+  const unassigned = !p.supervisorId && !p.isTop
   const i = sibs.findIndex((x) => x.id === p.id)
   const boss = all.find((x) => x.id === p.supervisorId)
   const days = daysSince(p.vacantSince)
@@ -31,18 +33,18 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [editingSup, setEditingSup] = useState(false)
-  const [supId, setSupId] = useState('')
+  const [supId, setSupId] = useState<string | null>(UNASSIGNED)
   const canEditSup = access.canEditReports && !!onSetSupervisor
   // A position cannot report to itself or to anyone below it, which would make a loop.
   const supBlocked = descendantIds(new Set([p.id]), all)
   async function saveSup() {
     if (!onSetSupervisor) return
     setBusy(true); setErr('')
-    try { await onSetSupervisor(p, supId || null); setEditingSup(false) }
+    try { await onSetSupervisor(p, supId); setEditingSup(false) }
     catch (e) { setErr(e instanceof Error ? e.message : 'The change could not be saved.') }
     finally { setBusy(false) }
   }
-  useEffect(() => { setEditingSup(false); setSupId(p.supervisorId ?? '') }, [p.id, p.supervisorId])
+  useEffect(() => { setEditingSup(false); setSupId(reportState(p)) }, [p.id, p.supervisorId, p.isTop]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setEditing(false); setErr(''); setName(p.incumbent); setEmail(p.incumbentEmail); setEmpId(p.employeeId ?? '') }, [p.id, p.incumbent, p.incumbentEmail, p.employeeId])
 
   async function save(vacate: boolean) {
@@ -59,7 +61,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
       <div className="dh">
         <button className="ib" aria-label="Previous report" disabled={i <= 0} onClick={() => onSelect(sibs[i - 1].id)}>‹</button>
         <button className="ib" aria-label="Next report" disabled={i >= sibs.length - 1} onClick={() => onSelect(sibs[i + 1].id)}>›</button>
-        <span className="count">{p.supervisorId ? `${i + 1} of ${sibs.length} reports` : 'Top of the organization'}</span>
+        <span className="count">{p.supervisorId ? `${i + 1} of ${sibs.length} reports` : unassigned ? 'Unassigned (not on the org chart)' : 'Top of the organization'}</span>
         <button className="ib" aria-label="Close" onClick={onClose}>×</button>
       </div>
       <div className="dscroll">
@@ -80,8 +82,8 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
             {p.series && <div><dt>Series</dt><dd>{p.series}</dd></div>}
             <div><dt>Employment type</dt><dd>{p.employmentType}</dd></div>
             <div><dt>Funding</dt><dd>{p.fundingStatus}</dd></div>
-            <div><dt>Reports to</dt><dd>{boss ? `${boss.positionId} · ${boss.title}` : 'None (top position)'}
-              {canEditSup && !editingSup && <> <button className="btn" onClick={() => { setErr(''); setSupId(p.supervisorId ?? ''); setEditingSup(true) }}>Change</button></>}</dd></div>
+            <div><dt>Reports to</dt><dd>{boss ? `${boss.positionId} · ${boss.title}` : unassigned ? <span className="noid">Unassigned</span> : 'None (top position)'}
+              {canEditSup && !editingSup && <> <button className="btn" onClick={() => { setErr(''); setSupId(reportState(p)); setEditingSup(true) }}>Change</button></>}</dd></div>
           </dl>
         </div>
         <div className="sec">
@@ -101,11 +103,11 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
         {editingSup && (
           <div className="sec">
             <h3>Change who this position reports to</h3>
-            <div className="selbox">{supId ? (() => { const x = all.find((y) => y.id === supId); return x ? positionLabel(x) : '—' })() : 'None (top position)'}</div>
-            <SupervisorPicker positions={all} exclude={supBlocked} onPick={(id) => setSupId(id ?? '')} />
+            <div className="selbox">{supId === UNASSIGNED ? 'Unassigned (left off the org chart)' : supId ? (() => { const x = all.find((y) => y.id === supId); return x ? positionLabel(x) : '—' })() : 'None (top position)'}</div>
+            <SupervisorPicker positions={all} exclude={supBlocked} onPick={(id) => setSupId(id)} />
             {err && <div className="err">{err}</div>}
             <div className="row">
-              <button className="btn pri" disabled={busy || supId === (p.supervisorId ?? '')} onClick={saveSup}>Save</button>
+              <button className="btn pri" disabled={busy || supId === reportState(p)} onClick={saveSup}>Save</button>
               <button className="btn" disabled={busy} onClick={() => setEditingSup(false)}>Cancel</button>
             </div>
           </div>
