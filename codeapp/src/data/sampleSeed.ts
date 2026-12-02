@@ -9,7 +9,8 @@ export const HIRING: HiringAction[] = [
   { id: 'HA-0002', actionId: 'HA-0002', positionId: 'P-0010', areaId: A, stage: 'Announced', candidate: '', proposedGrade: '', entryOnDuty: null, requestedPriority: 'Medium', approvedPriority: 'High', priorityBy: 'Riley Quinn' },
   { id: 'HA-0003', actionId: 'HA-0003', positionId: 'P-0008', areaId: A, stage: 'Interviews', candidate: 'Morgan Reed', proposedGrade: 'GS-13 Step 4', dutyLocation: 'Billings, MT', incentives: 'Recruitment incentive, 15% of base pay', notes: 'Riley HR (2026-11-20): Certificate issued Nov 12. Interviews close Nov 25.', entryOnDuty: null, requestedPriority: 'Critical', approvedPriority: 'Critical', priorityBy: 'Riley Quinn' },
   { id: 'HA-0004', actionId: 'HA-0004', positionId: 'P-0009', areaId: A, stage: 'Selection approval', candidate: 'Jamie Foster', proposedGrade: 'GS-13 Step 2', dutyLocation: 'Billings, MT', incentives: 'Relocation incentive, 10% of base pay, 12 month service agreement', entryOnDuty: null, requestedPriority: 'Medium', approvedPriority: 'Medium', priorityBy: 'Riley Quinn' },
-  { id: 'HA-0005', actionId: 'HA-0005', positionId: 'P-0015', areaId: A, stage: 'Offer', candidate: 'Avery Lindqvist', proposedGrade: 'GS-13 Step 1', entryOnDuty: day(21), requestedPriority: 'Low', approvedPriority: null, priorityBy: '' },
+  { id: 'HA-0006', actionId: 'HA-0006', positionId: 'P-0011', areaId: A, stage: 'Selection approved', candidate: 'Jordan Ellis', proposedGrade: 'GS-13 Step 3', dutyLocation: 'Hamilton, MT', incentives: 'None', entryOnDuty: null, requestedPriority: 'High', approvedPriority: 'High', priorityBy: 'Riley Quinn' },
+  { id: 'HA-0005', actionId: 'HA-0005', positionId: 'P-0015', areaId: A, stage: 'EOD date set', candidate: 'Avery Lindqvist', proposedGrade: 'GS-13 Step 1', entryOnDuty: day(21), requestedPriority: 'Low', approvedPriority: null, priorityBy: '' },
 ]
 
 export const STEPS: SelectionStep[] = [

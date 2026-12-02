@@ -151,7 +151,8 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
     positionId = created.id
   }
   need(positionId, 'The request has no position.')
-  const existing = (await p.listHiringActions(r.areaId)).find((h) => h.positionId === positionId && h.stage !== 'Offer' && h.stage !== 'Cancelled')
+  const filledNow = (await p.listPositions(r.areaId)).some((x) => x.id === positionId && x.status === 'Filled')
+  const existing = (await p.listHiringActions(r.areaId)).find((h) => h.positionId === positionId && h.stage !== 'Cancelled' && !(h.stage === 'EOD date set' && filledNow))
   if (!existing) {
     const n = (await p.listHiringActions(r.areaId)).length + 1
     await p.createHiringAction({ actionId: `HA-${String(n).padStart(4, '0')}`, positionId: positionId!, areaId: r.areaId, stage: 'Cleared to advertise', candidate: '', proposedGrade: '', entryOnDuty: null, requestedPriority: r.priority, approvedPriority: approved, priorityBy: actor.name })
@@ -313,19 +314,41 @@ export async function decideStep(p: DataProvider, s: SelectionStep, approve: boo
   }
 }
 
-export async function setEntryOnDuty(p: DataProvider, h: HiringAction, pos: Position, date: string, email: string, actor: Actor, roles: { role: RoleName }[]): Promise<{ filled: boolean }> {
+/** Stages before a selection is made, and the stages after it is approved (onboarding). */
+export const PRE_STAGES: Stage[] = ['Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval']
+export const POST_STAGES: Stage[] = ['Selection approved', 'Final offer letter sent', 'Offer accepted', 'EOD date set']
+/** Stages HR picks by hand after approval. EOD date set happens when HR enters the date. */
+export const POST_SETTABLE: Stage[] = ['Selection approved', 'Final offer letter sent', 'Offer accepted']
+export const isOnboarded = (h: HiringAction, pos?: Position) => h.stage === 'EOD date set' && !!h.candidate && pos?.status === 'Filled' && pos.incumbent === h.candidate
+
+export async function setPostStage(p: DataProvider, h: HiringAction, stage: Stage, actor: Actor, roles: { role: RoleName }[]) {
   needHR(roles)
-  need(h.stage === 'Selection approved' || h.stage === 'Offer', 'Selection must be approved first.')
-  need(date, 'Choose an entry on duty date.')
+  need(POST_STAGES.includes(h.stage) && h.stage !== 'EOD date set', 'The selection must be approved first, and an action with an entry on duty date is already at its last stage.')
+  need(POST_SETTABLE.includes(stage), 'Choose a stage after the selection.')
+  if (stage === h.stage) return h
+  const u = await p.updateHiringAction(h.id, { stage })
+  await log(p, h.areaId, 'Stage change', `${h.actionId}: ${h.stage} to ${stage}`, actor.name)
+  return u
+}
+
+export async function setEntryOnDuty(p: DataProvider, h: HiringAction, date: string, actor: Actor, roles: { role: RoleName }[]) {
+  needHR(roles)
+  need(POST_STAGES.includes(h.stage), 'Selection must be approved first.')
   need(h.candidate, 'The action has no selected candidate.')
-  need(validEmail(email), 'Enter the candidate’s sign-in email so they can see their position.')
-  await p.updateHiringAction(h.id, { stage: 'Offer', entryOnDuty: date })
+  need(/^\d{4}-\d{2}-\d{2}$/.test(date), 'Choose an entry on duty date.')
+  const u = await p.updateHiringAction(h.id, { stage: 'EOD date set', entryOnDuty: date })
   await log(p, h.areaId, 'Stage change', `${h.actionId}: entry on duty ${date}`, actor.name)
-  if (date <= today()) {
-    await applyIncumbent(p, pos, { name: h.candidate, email }, actor, { allowMissingId: true })
-    return { filled: true }
-  }
-  return { filled: false }
+  return u
+}
+
+/** On or after the entry on duty date: put the selectee on the position. Their sign-in email lets them see it. */
+export async function enterOnDuty(p: DataProvider, h: HiringAction, pos: Position, email: string, actor: Actor, roles: { role: RoleName }[]) {
+  needHR(roles)
+  need(h.stage === 'EOD date set' && h.entryOnDuty, 'Set the entry on duty date first.')
+  need(h.entryOnDuty! <= today(), 'The entry on duty date has not arrived yet.')
+  need(validEmail(email), 'Enter the candidate’s sign-in email so they can see their position.')
+  await applyIncumbent(p, pos, { name: h.candidate, email }, actor, { allowMissingId: true })
+  await log(p, h.areaId, 'Incumbent change', `${h.actionId}: ${h.candidate} entered on duty`, actor.name)
 }
 
 export const PRIORITY_RANK: Record<Priority, number> = { Critical: 0, High: 1, Medium: 2, Low: 3 }

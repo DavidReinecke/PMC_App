@@ -109,3 +109,8 @@ Notes
 1. Submit a test PMC request in the app: PMC members get flow 2's email within a minute.
 2. Route a test selection for approval: the supervisor gets flow 1's email. Approve step 1 and the next group gets one.
 3. In make.powerapps.com > the flow > **Run history**, a failed run shows which step broke. A wrong column name or choice number is the usual cause; send me the error text.
+
+## Flows 3 and 4 (created by `tools/create-flows.txt`)
+- **WFP - Hiring stage changed:** emails the requestor (and their backup) whenever a hiring action's stage changes, except when it moves to Selection approval (they just submitted it). It covers HR stage changes, an approver returning a selection (the stage goes back to Interviews), final approval, and EOD date set. It finds the requestor from the cleared request for the position. The body includes the HR notes.
+- **WFP - Advertise request approved:** emails the requestor (and backup) when the PMC clears an *Advertise vacancy* request, telling them to submit it in HRSD, with an optional HRSD link.
+Both use the same two connection references as flows 1 and 2.

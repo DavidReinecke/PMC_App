@@ -48,6 +48,8 @@ $Columns = @(
 # choice options the app needs: table, column, expected value, label
 $Options = @(
   @('wfp_hiringaction',   'wfp_stage', 100000009, 'Cancelled'),
+  @('wfp_hiringaction',   'wfp_stage', 100000010, 'Final offer letter sent'),
+  @('wfp_hiringaction',   'wfp_stage', 100000011, 'Offer accepted'),
   @('wfp_roleassignment', 'wfp_role',  100000007, 'HR')
 )
 
@@ -294,13 +296,38 @@ foreach ($c in $Columns) {
   $created++
 }
 
+# existing choices whose label changes (the stored value stays the same)
+$Renames = @(
+  @('wfp_hiringaction', 'wfp_stage', 100000008, 'Offer', 'EOD date set')
+)
+function Get-OptionLabel($table, $column, $value) {
+  $u = "$ApiBase/EntityDefinitions(LogicalName='$table')/Attributes(LogicalName='$column')/Microsoft.Dynamics.CRM.PicklistAttributeMetadata?`$select=LogicalName&`$expand=OptionSet(`$select=Options)"
+  $r = Invoke-RestMethod -Method Get -Uri $u -Headers $Headers
+  $o = $r.OptionSet.Options | Where-Object { [int64]$_.Value -eq $value } | Select-Object -First 1
+  if ($o) { return $o.Label.UserLocalizedLabel.Label } else { return $null }
+}
+
+Step 'Renaming choices'
+foreach ($r in $Renames) {
+  $table, $column, $value, $from, $to = $r
+  try { $now = Get-OptionLabel $table $column $value } catch { Fail "Could not read the choices of $table.$column (HTTP $(Status-Of $_)): $(Err-Text $_)" }
+  if ($now -eq $to) { Ok "$table.$column choice $value is already '$to'"; continue }
+  if ($now -ne $from) { Note "$table.$column choice $value is '$now' (expected '$from'). Left alone."; continue }
+  if ($Check) { Note "$table.$column choice $value would be renamed '$from' to '$to'"; continue }
+  $body = [ordered]@{ EntityLogicalName = $table; AttributeLogicalName = $column; Value = $value; Label = (New-Label $to); MergeLabels = $true; SolutionUniqueName = $SolutionName }
+  $bytes = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 10))
+  try { Invoke-RestMethod -Method Post -Uri "$ApiBase/UpdateOptionValue" -Headers $Headers -ContentType 'application/json; charset=utf-8' -Body $bytes | Out-Null }
+  catch { Fail "Could not rename the choice (HTTP $(Status-Of $_)): $(Err-Text $_)" }
+  Ok "$table.$column choice $value renamed '$from' to '$to'"
+}
+
 Step 'Choices'
 foreach ($o in $Options) {
   $table, $column, $value, $label = $o
   $have = Get-OptionValues $table $column
   if ($have -contains $value) { Ok "$table.$column already has '$label' ($value)"; continue }
   $next = ($have | Measure-Object -Maximum).Maximum + 1
-  if ($next -ne $value) { Fail "$table.$column has choices up to $(($have | Measure-Object -Maximum).Maximum). The app expects '$label' to be $value. Add it by hand as the next choice and tell me the value." }
+  if ($next -ne $value -and -not $Check) { Fail "$table.$column has choices up to $(($have | Measure-Object -Maximum).Maximum). The app expects '$label' to be $value. Add it by hand as the next choice and tell me the value." }
   if ($Check) { Note "$table.$column is MISSING the choice '$label' (would add $value)"; continue }
   Add-Option $table $column $value $label
   Ok "$table.$column choice '$label' added ($value)"

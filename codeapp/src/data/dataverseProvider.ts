@@ -1,6 +1,6 @@
 import type { DataProvider } from './provider'
 import type {
-  ApproverGroup, Area, Detail, HiringAction, HiringEvent, IncumbentUpdate, LaborSetting, PayRate, Person, Position,
+  ApproverGroup, Area, Detail, HiringAction, Stage, HiringEvent, IncumbentUpdate, LaborSetting, PayRate, Person, Position,
   PositionRequest, RoleAssignment, RoleName, RoleRow, SelectionStep, Unit,
 } from './types'
 
@@ -20,7 +20,6 @@ const PAYPLAN = opts(['GS', 'GW', 'WG'])
 const EMPLOY = opts(['Full time', 'Career seasonal', 'Seasonal'])
 const POSSTATUS = opts(['Filled', 'Vacant'])
 const FUNDING = opts(['Approved', 'Pending', 'Not approved'])
-const STAGE = opts(['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'Offer', 'Cancelled'])
 const PRIORITY = opts(['Critical', 'High', 'Medium', 'Low'])
 // The choice values already stored in Dataverse are kept. Older labels read as the new approver groups and roles,
 // so nothing has to be migrated: Area chief or deputy = GW11+ approver, the two assistant chiefs = GS/GW 10- approver.
@@ -29,6 +28,8 @@ function merged<T extends string>(slots: readonly T[]): Opts<T> {
   slots.forEach((l, i) => { if (!(l in toNum)) toNum[l] = 100000000 + i })
   return { toNum, toLabel: (n) => (typeof n === 'number' || (typeof n === 'string' && n !== '') ? slots[Number(n) - 100000000] : undefined) }
 }
+// The stored value 100000008 was labeled Offer; it now reads as EOD date set. 100000010 and 100000011 are the two newer post-selection stages.
+const STAGE = merged<Stage>(['Draft', 'PMC review', 'Cleared to advertise', 'Announced', 'Certificate issued', 'Interviews', 'Selection approval', 'Selection approved', 'EOD date set', 'Cancelled', 'Final offer letter sent', 'Offer accepted'])
 const GROUP = merged<ApproverGroup>(['Supervisor', 'Budget', 'GS/GW 10- approver', 'GS/GW 10- approver', 'GW11+ approver'])
 const DECISION = opts(['Waiting', 'Pending', 'Approved', 'Returned'])
 const EVENT = opts(['Stage change', 'Selection routed', 'Approval', 'Detail', 'Incumbent change', 'Role assigned'])

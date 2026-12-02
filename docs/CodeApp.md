@@ -201,3 +201,8 @@ All new columns are created by `tools/add-columns.txt`: Positions `Custom title`
 - Dataverse needs the `wfp_orgcode` column on Position. `tools/add-columns.txt` adds it.
 - Roster import lists an **Org code** change for anyone whose roster Org differs from the position's saved code (including positions with none), so it is applied with the other updates.
 - To keep the chart narrow, a supervisor with more than five leaf reports (no reports of their own) gets them in a three-column grid, one tier per grid row. Everyone else stays in one row per tier.
+
+## Recruitment and onboarding
+- The Vacancies & Hiring tab has two views. **Recruitment (before selection)** shows Cleared to advertise through Selection approval. **Onboarding (after selection)** shows approved selections: Selection approved, Final offer letter sent, Offer accepted, EOD date set.
+- Only HR (and data administrators) change stages. After approval, HR picks Final offer letter sent or Offer accepted, and enters the entry on duty date, which sets the stage to EOD date set. On or after that date HR enters the candidate's sign-in email and puts them on the position. The old Offer stage (value 100000008) is now labeled EOD date set; the new stages are values 100000010 and 100000011. `tools/add-columns.txt` renames and adds them.
+- Email flows: see `docs/ApprovalEmailFlows.md` (flows 3 and 4).
