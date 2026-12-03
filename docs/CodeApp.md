@@ -281,3 +281,7 @@ An occupied position always shows funding Approved, since that money is already 
 
 - A data administrator for one area assigns roles only in that area, imports only that area's roster, and manages only that area's units (the **Units** tab: add a unit, rename it or change its code).
 - A data administrator for all areas assigns roles in any area or for all areas, and must choose which area a roster import is for before the import starts.
+
+## Approvals and update history on a hiring action
+
+Open a hiring action on Vacancies & Hiring. Right under the requestor, **Approvals** shows who on the PMC approved or returned the request (with their comment and the date) and each selection approval step: who approved or returned it, when, and any comment, plus the steps still waiting. Below it, **Update history** lists every change recorded for the action and its request, newest first, with the time, who made it and any note. History starts from the version that added it. Changes made before then may be missing.

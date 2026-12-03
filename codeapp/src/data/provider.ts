@@ -35,6 +35,8 @@ export interface DataProvider {
   updateStep(id: string, patch: Partial<SelectionStep>): Promise<SelectionStep>
 
   logEvent(e: Omit<HiringEvent, 'id' | 'at'>): Promise<void>
+  /** Update history for a hiring action: events whose summary mentions any of the keys (action id, request id). Newest first. */
+  listEventsFor(areaId: string, keys: string[]): Promise<HiringEvent[]>
 
   listDetails(areaId: string): Promise<Detail[]>
   createDetail(d: New<Detail>): Promise<Detail>

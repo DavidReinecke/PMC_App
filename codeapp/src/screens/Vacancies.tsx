@@ -1,6 +1,6 @@
 import { approvesGrade, approverRoleFor } from '@/data/access'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PERSON_REQUEST_TYPES, PRIORITIES, type FundingStatus, type HiringAction, type Priority, type PositionRequest, type SelectionStep, type Stage } from '@/data/types'
+import { PERSON_REQUEST_TYPES, PRIORITIES, type FundingStatus, type HiringAction, type HiringEvent, type Priority, type PositionRequest, type SelectionStep, type Stage } from '@/data/types'
 import { ADVANCE_STAGES, PRIORITY_RANK, SELECTION_STAGES, addHiringNote, cancelAnnouncement, effectivePriority, canWorkAction, groupLabel, isRequestOwner, recordDetail, requestForAction, returnedStep, setApprovedPriority, setEntryOnDuty, setPostStage, completeOnboarding, isOnboardingDone, enterOnDuty, isOnboarded, PRE_STAGES, POST_STAGES, POST_SETTABLE, setFunding, setStage, submitSelection, today } from '@/data/services'
 import { displayTitle } from '@/data/titles'
 import { Field, Modal, PriorityTag, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
@@ -92,6 +92,7 @@ function ActionModal({ c, h, steps, details, dutyOptions, onClose, onChanged }: 
   const { data: reqs, loading } = useLoad(() => c.provider.listRequests(c.areaId), [c.areaId], [] as PositionRequest[])
   const editable = !loading && canWorkAction(h, reqs, c.user.email, c.roles)
   const owner = requestForAction(h, reqs)
+  const { data: history } = useLoad(() => c.provider.listEventsFor(h.areaId, [h.actionId, owner?.requestId ?? ''].filter(Boolean)), [h.id, h.stage, h.notes, h.entryOnDuty, h.approvedPriority, h.candidate, owner?.requestId, loading], [] as HiringEvent[])
   // A detail or reassignment request already names the person and their email
   useEffect(() => { if (owner?.personEmail && !candEmail) setCandEmail(owner.personEmail) }, [owner?.personEmail]) // eslint-disable-line react-hooks/exhaustive-deps
   const boss = c.positions.find((x) => x.id === p.supervisorId)
@@ -137,6 +138,9 @@ function ActionModal({ c, h, steps, details, dutyOptions, onClose, onChanged }: 
       </dl>
       {a.err && <div className="err top">{a.err}</div>}
       <p className="mute small">Requestor: {loading ? 'checking…' : owner ? <>{owner.requestedBy}{owner.backupName ? `, backup ${owner.backupName}` : ''}</> : 'none on file'}.{!loading && !editable && (owner ? ' Only the requestor, their backup or a data administrator can make the selection. Change the requestor from the PMC tab.' : ' No approved request is linked to this position, so only a data administrator can make the selection.')}</p>
+
+      <Approvals owner={owner} steps={steps} />
+      <History events={history} />
 
       {notes.length > 0 && (
         <div className="blk"><h3 className="h3">Notes</h3>
@@ -355,5 +359,37 @@ export default function Vacancies(c: Ctx) {
       </div>
       {view === 'recruit' ? <Recruitment {...c} /> : <Onboarding {...c} />}
     </div>
+  )
+}
+
+const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) }
+
+/** Who approved what: the PMC decision on the request, then each selection approval step. */
+function Approvals({ owner, steps }: { owner: PositionRequest | undefined; steps: SelectionStep[] }) {
+  const decided = [...steps].filter((s) => s.decision === 'Approved' || s.decision === 'Returned').sort((a, b) => a.round - b.round || a.sequence - b.sequence)
+  const waiting = [...steps].filter((s) => s.decision === 'Pending' || s.decision === 'Waiting')
+  const req = owner && (owner.status === 'Cleared' || owner.status === 'Returned') && owner.decidedBy ? owner : null
+  if (!req && !decided.length && !waiting.length) return null
+  const maxRound = Math.max(1, ...steps.map((s) => s.round))
+  return (
+    <div className="blk"><h3 className="h3">Approvals</h3>
+      <ul className="notelist">
+        {req && <li><b>{req.decidedBy}</b> {req.status === 'Cleared' ? 'approved' : 'returned'} {req.requestId} ({req.type.toLowerCase()}{req.priority && req.type === 'Advertise vacancy' ? `, ${req.priority.toLowerCase()} priority` : ''}){req.decidedOn ? ` on ${fmtDate(req.decidedOn)}` : ''}.{req.pmcComment ? <span className="mute"> “{req.pmcComment.split('\n').pop()}”</span> : null}</li>}
+        {decided.map((s) => <li key={s.id}><b>{s.decidedBy || 'An approver'}</b> {s.decision === 'Approved' ? 'approved' : 'returned'} selection step {s.sequence} ({groupLabel(s.group)}){maxRound > 1 ? `, round ${s.round}` : ''}{s.decidedOn ? ` on ${fmtDate(s.decidedOn)}` : ''}.{s.comment ? <span className="mute"> “{s.comment}”</span> : null}</li>)}
+        {waiting.filter((s) => s.round === maxRound).map((s) => <li key={s.id} className="mute">Selection step {s.sequence} ({groupLabel(s.group)}): {s.decision === 'Pending' ? 'waiting for an approver' : 'not started'}.</li>)}
+      </ul>
+    </div>
+  )
+}
+
+/** Every change recorded for this hiring action and its request, newest first. */
+function History({ events }: { events: HiringEvent[] }) {
+  if (!events.length) return null
+  return (
+    <details className="blk"><summary className="h3" style={{ cursor: 'pointer' }}>Update history ({events.length})</summary>
+      <ul className="notelist">
+        {events.map((e) => <li key={e.id}><span className="mute">{when(e.at)}</span> · {e.summary} <span className="mute">— {e.by || 'unknown'}{e.note ? ` · “${e.note}”` : ''}</span></li>)}
+      </ul>
+    </details>
   )
 }

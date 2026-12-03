@@ -366,6 +366,13 @@ const mapUnit = (r: Row): Unit => ({ id: r.wfp_unitid, name: str(r.wfp_name), co
       })
     },
 
+    async listEventsFor(areaId, keys) {
+      const ks = keys.filter((k) => /^[A-Za-z0-9-]+$/.test(k))
+      if (!ks.length) return []
+      const rows = await all(S.event, `${inArea(areaId)} and (${ks.map((k) => `contains(wfp_name,'${k}')`).join(' or ')})`, ['createdon desc'])
+      return rows.map((r): HiringEvent => ({ id: r.wfp_hiringeventid, summary: str(r.wfp_name), type: EVENT.toLabel(r.wfp_eventtype) ?? 'Stage change', areaId, by: str(r.wfp_actor), note: str(r.wfp_note), at: str(r.createdon) }))
+    },
+
     async listDetails(areaId) { return (await all(S.detail, inArea(areaId))).map(mapDetail) },
     async createDetail(d) {
       return mapDetail(await make(S.detail, 'wfp_detailid', {

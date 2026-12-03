@@ -55,6 +55,7 @@ export function createSampleProvider(user: Person, roles: RoleAssignment[]): Dat
     createSteps: async (list) => Promise.all(list.map((s) => create(steps, 'S', s))),
     updateStep: (id, patch) => update(steps, id, patch),
 
+    listEventsFor: (areaId, keys) => delay(copy(events.filter((e) => e.areaId === areaId && keys.some((k) => e.summary.includes(k)))).sort((a, b) => b.at.localeCompare(a.at))),
     async logEvent(e) { events.push({ ...e, id: nid('E'), at: new Date().toISOString() }) },
 
     listDetails: (a) => inArea(details, a),

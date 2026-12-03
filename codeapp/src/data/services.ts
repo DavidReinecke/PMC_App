@@ -196,16 +196,18 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
     need(!open, `This position already has a hiring action in progress (${open?.actionId}, ${open?.stage}). Finish or cancel it first.`)
     const n = actions.length + 1
     const note = `${actor.name} (${today()}): PMC approved ${r.type.toLowerCase()} for ${r.personName} (${r.personEmail}). The requestor submits it in HRSD.`
-    await p.createHiringAction({ actionId: `HA-${String(n).padStart(4, '0')}`, positionId: positionId!, areaId: r.areaId, stage: 'Selection approved', candidate: r.personName ?? '', proposedGrade: `${r.payPlan}-${r.grade}`, entryOnDuty: null, requestedPriority: r.priority, approvedPriority: r.priority, priorityBy: actor.name, notes: note })
-    await log(p, r.areaId, 'Stage change', `${r.requestId} approved: ${r.type} for ${r.personName} (${r.personEmail}). Hiring action opened at Selection approved`, actor.name, comment)
+    const haId = `HA-${String(n).padStart(4, '0')}`
+    await p.createHiringAction({ actionId: haId, positionId: positionId!, areaId: r.areaId, stage: 'Selection approved', candidate: r.personName ?? '', proposedGrade: `${r.payPlan}-${r.grade}`, entryOnDuty: null, requestedPriority: r.priority, approvedPriority: r.priority, priorityBy: actor.name, notes: note })
+    await log(p, r.areaId, 'Stage change', `${r.requestId} approved: ${r.type} for ${r.personName} (${r.personEmail}). Hiring action ${haId} opened at Selection approved`, actor.name, comment)
     return p.updateRequest(r.id, { status: 'Cleared', decidedBy: actor.name, decidedOn: today(), pmcComment: addComment(r.pmcComment, comment, actor), positionId })
   }
   const filledNow = (await p.listPositions(r.areaId)).some((x) => x.id === positionId && x.status === 'Filled')
   const existing = (await p.listHiringActions(r.areaId)).find((h) => h.positionId === positionId && h.stage !== 'Cancelled' && !(h.stage === 'EOD date set' && filledNow))
   if (!existing) {
     const n = (await p.listHiringActions(r.areaId)).length + 1
-    await p.createHiringAction({ actionId: `HA-${String(n).padStart(4, '0')}`, positionId: positionId!, areaId: r.areaId, stage: 'Cleared to advertise', candidate: '', proposedGrade: '', entryOnDuty: null, requestedPriority: r.priority, approvedPriority: approved, priorityBy: actor.name })
-    await log(p, r.areaId, 'Stage change', `${r.requestId} cleared. Hiring action opened at Cleared to advertise`, actor.name, comment)
+    const haId = `HA-${String(n).padStart(4, '0')}`
+    await p.createHiringAction({ actionId: haId, positionId: positionId!, areaId: r.areaId, stage: 'Cleared to advertise', candidate: '', proposedGrade: '', entryOnDuty: null, requestedPriority: r.priority, approvedPriority: approved, priorityBy: actor.name })
+    await log(p, r.areaId, 'Stage change', `${r.requestId} cleared. Hiring action ${haId} opened at Cleared to advertise`, actor.name, comment)
   }
   if (existing) await p.updateHiringAction(existing.id, { requestedPriority: r.priority, approvedPriority: approved, priorityBy: actor.name })
   return p.updateRequest(r.id, { status: 'Cleared', decidedBy: actor.name, decidedOn: today(), pmcComment: addComment(r.pmcComment, comment, actor), positionId })
@@ -244,7 +246,7 @@ export async function addHiringNote(p: DataProvider, h: HiringAction, text: stri
   needHR(roles)
   need(text.trim(), 'Enter the note.')
   const updated = await p.updateHiringAction(h.id, { notes: addComment(h.notes ?? '', text, actor) })
-  await log(p, h.areaId, 'Stage change', `${h.actionId}: HR note added`, actor.name)
+  await log(p, h.areaId, 'Stage change', `${h.actionId}: HR note added`, actor.name, text.trim())
   return updated
 }
 /** The requestor (or backup) cancels the announcement. The position stays vacant and can be requested again. */
