@@ -202,7 +202,7 @@ export default function App() {
           ))}
         </nav>
         <div className="who">
-          {visibleAreas.length > 1
+          {visibleAreas.length > 1 || (allRoles.some((r) => r.allAreas) && visibleAreas.length > 0)
             ? <select value={areaId} onChange={(e) => { setAreaId(e.target.value); setSelectedId(null) }} aria-label="Geographic area">{visibleAreas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
             : <span className="mute">{areas.find((a) => a.id === areaId)?.name} · your area</span>}
           {allRoles.length > 0 && (
