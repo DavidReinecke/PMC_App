@@ -112,7 +112,7 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
 
   // ---- units, with a small cache so positions can show a unit name
   const unitCache = new Map<string, Unit[]>()
-  const mapUnit = (r: Row): Unit => ({ id: r.wfp_unitid, name: str(r.wfp_name), areaId: area(r), rosterOrgCodes: str(r.wfp_rosterorgcodes).split(/[\s,;]+/).filter(Boolean) })
+  const mapUnit = (r: Row): Unit => ({ id: r.wfp_unitid, name: str(r.wfp_name), code: str(r.wfp_unitcode).trim().toUpperCase() || undefined, areaId: area(r), rosterOrgCodes: str(r.wfp_rosterorgcodes).split(/[\s,;]+/).filter(Boolean) })
   async function units(areaId: string) {
     if (!unitCache.has(areaId)) unitCache.set(areaId, (await all(S.unit, inArea(areaId), ['wfp_name asc'])).map(mapUnit))
     return unitCache.get(areaId)!

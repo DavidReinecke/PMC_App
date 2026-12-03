@@ -10,7 +10,7 @@ export const UNITS: Unit[] = [
   { id: 'unit-northern-plains-unit', name: 'Northern Plains Unit', areaId: 'area-nr' },
   { id: 'unit-tongue-river-unit', name: 'Tongue River Unit', areaId: 'area-nr' },
   { id: 'unit-triple-divide-unit', name: 'Triple Divide Unit', areaId: 'area-nr' },
-  { id: 'unit-yellowstone-unit', name: 'Yellowstone Unit', areaId: 'area-nr' },
+  { id: 'unit-yellowstone-unit', name: 'Yellowstone Unit', code: 'YR', areaId: 'area-nr' },
 ]
 
 const SAMPLE_ORG: Record<string, string> = { 'Area Office': 'WFNR1000000', 'Big Hole Unit': 'WFNR9230000', 'Bitterroot Range Unit': 'WFNR9110000', 'Northern Plains Unit': 'WFNR9230000', 'Tongue River Unit': 'WFNR9220000', 'Triple Divide Unit': 'WFNR9120000', 'Yellowstone Unit': 'WFNR9130000' }

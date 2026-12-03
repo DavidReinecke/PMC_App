@@ -253,3 +253,8 @@ Approving an **Add position** request does three things at once, and the app now
 The approver sees this summary after approving, the request details say what approving does before the decision, and an approved request shows the position it created.
 After approving an Add position request the app goes straight to the Table of Organization with the new position open. The position gets the next P-number in sequence (the same numbering the roster import uses) and the app checks that it can read the position back before it marks the request approved.
 
+
+
+## Position numbers for new positions
+
+A position added by an approved request (or created by a roster import) is numbered `<area code>-<unit code>-<number>`, for example `NR-YR-152`. The area code comes from the Geographic area's Code, the unit code from the unit's Unit code (if a unit has none, it is read from the numbers its positions already use). The number is one more than the highest in that unit, counting removed positions so a number is never reused, and has at least 3 digits. Only if the area or unit code cannot be found does the app fall back to `P-0001` style numbers.

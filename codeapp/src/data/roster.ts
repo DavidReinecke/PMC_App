@@ -1,3 +1,4 @@
+import { positionIdMaker } from './positionIds'
 import { orgLabel } from './orgCodes'
 import type { EmploymentType, PayPlan, Position, Unit } from './types'
 import { invalidSupervisors, need, normId, today, type Actor } from './services'
@@ -192,8 +193,7 @@ export async function applyRosterImport(p: DataProvider, areaId: string, d: Impo
     await p.updatePosition(pos.id, { previousIncumbent: pos.incumbent, incumbent: '', incumbentEmail: '', employeeId: '', currentGrade: '', status: 'Vacant', vacantSince: today() })
     res.vacated++
   }
-  const gone = await p.listRemovedPositions(areaId)   // a removed position keeps its number, so it is never reused
-  let n = [...positions, ...gone].reduce((m, x) => Math.max(m, parseInt(/^P-(\d+)$/.exec(x.positionId)?.[1] ?? '0', 10)), 0)
+  const nextPositionId = await positionIdMaker(p, areaId)   // area-unit-number, never reusing a removed position's number
   const remember = new Map<string, Set<string>>()
   for (const a of d.assign) {
     const base = { employeeId: a.person.employeeId, incumbent: a.person.name, incumbentEmail: a.person.email, currentGrade: a.person.grade, status: 'Filled' as const, previousIncumbent: '', vacantSince: null, ...(a.person.orgCode ? { orgCode: a.person.orgCode } : {}) }
@@ -204,9 +204,8 @@ export async function applyRosterImport(p: DataProvider, areaId: string, d: Impo
       unitId = v.unitId
     } else {
       const unit = units.find((u) => u.id === a.unitId)
-      n++
       await p.createPosition({
-        positionId: `P-${String(n).padStart(4, '0')}`, title: a.title.trim(), areaId, unitId: a.unitId, unitName: unit?.name ?? '', payPlan: a.payPlan, grade: a.grade, series: '',
+        positionId: nextPositionId(a.unitId), title: a.title.trim(), areaId, unitId: a.unitId, unitName: unit?.name ?? '', payPlan: a.payPlan, grade: a.grade, series: '',
         employmentType: a.employmentType, supervisorId: a.supervisorId ?? null, ...(a.supervisorId === null ? { isTop: true } : {}), fundingStatus: 'Approved', ...base,
       }); res.added++
     }

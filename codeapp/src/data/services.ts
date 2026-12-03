@@ -4,6 +4,7 @@ import { UNASSIGNED, reportPatch, reportState } from './reporting'
 import type { DataProvider } from './provider'
 import { approverRoleFor, approvesGrade, descendantIds } from './access'
 import { PERSON_REQUEST_TYPES } from './types'
+import { positionIdMaker } from './positionIds'
 import type {
   ApproverGroup, EventType, HiringAction, IncumbentUpdate, LaborSetting, PayPlan, PayRate, Priority, Position, PositionRequest,
   RoleName, RoleRow, SelectionStep, Stage,
@@ -173,11 +174,10 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
     const unit = (await p.listUnits(r.areaId)).find((u) => u.id === r.unitId)
     // The requestor said who the new position reports to. If that position no longer exists it is left unassigned.
     const boss = r.reportsToId ? (await p.listPositions(r.areaId)).find((x) => x.id === r.reportsToId) : undefined
-    // Numbered like the roster import does: one after the highest P-number, removed positions included
-    const all = [...(await p.listPositions(r.areaId)), ...(await p.listRemovedPositions(r.areaId))]
-    const next = all.reduce((m, x) => Math.max(m, parseInt(x.positionId.replace(/\D+/g, ''), 10) || 0), 0) + 1
+    // Numbered area-unit-number, for example NR-YR-143
+    const newPositionId = (await positionIdMaker(p, r.areaId))(r.unitId)
     const created = await p.createPosition({
-      positionId: `P-${String(next).padStart(4, '0')}`, title: r.proposedTitle, areaId: r.areaId, unitId: r.unitId ?? '', unitName: unit?.name ?? '',
+      positionId: newPositionId, title: r.proposedTitle, areaId: r.areaId, unitId: r.unitId ?? '', unitName: unit?.name ?? '',
       payPlan: r.payPlan, grade: r.grade, series: '', employmentType: r.employmentType, status: 'Vacant', incumbent: '', incumbentEmail: '',
       previousIncumbent: '', supervisorId: boss?.id ?? null, fundingStatus: 'Pending', vacantSince: today(),
     })
