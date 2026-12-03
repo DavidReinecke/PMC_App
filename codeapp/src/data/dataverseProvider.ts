@@ -37,7 +37,7 @@ const REQTYPE = opts(['Advertise vacancy', 'Add position', 'Fill with detailer',
 const REQSTATUS = opts(['Submitted', 'Cleared', 'Returned', 'Withdrawn'])
 const UPDTYPE = opts(['Fill', 'Change incumbent', 'Vacate'])
 const UPDSTATUS = opts(['Pending', 'Applied', 'Rejected'])
-const ROLE = merged<RoleName>(['Budget', 'GW11+ approver', 'GW11+ approver', 'GS/GW 10- approver', 'GS/GW 10- approver', 'PMC member', 'Data administrator', 'HR'])
+const ROLE = merged<RoleName>(['Budget', 'GW11+ approver', 'GW11+ approver', 'GS/GW 10- approver', 'GS/GW 10- approver', 'PMC member', 'Data administrator', 'HR', 'Viewer'])
 const ASSIGN = opts(['Active', 'Ended'])
 
 // ---------------------------------------------------------------- helpers

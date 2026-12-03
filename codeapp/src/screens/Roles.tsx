@@ -3,7 +3,7 @@ import type { RoleName, RoleRow } from '@/data/types'
 import { assignRole, endRole } from '@/data/services'
 import { Field, Modal, Tag, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
 
-const ROLES: RoleName[] = ['Data administrator', 'GW11+ approver', 'GS/GW 10- approver', 'Budget', 'PMC member', 'HR']
+const ROLES: RoleName[] = ['Data administrator', 'GW11+ approver', 'GS/GW 10- approver', 'Budget', 'PMC member', 'HR', 'Viewer']
 
 export default function Roles(c: Ctx) {
   const { data: rows, reload } = useLoad(() => c.provider.listRoleRows(null), [], [] as RoleRow[])

@@ -1,7 +1,7 @@
 // Sample data used when the app runs outside Power Apps (npm run dev). Names are made up.
 import type { Area, Position, Unit } from './types'
 
-export const AREAS: Area[] = [{ id: 'area-nr', name: 'Northern Rockies (sample)', code: 'NR' }]
+export const AREAS: Area[] = [{ id: 'area-nr', name: 'Northern Rockies (sample)', code: 'NR' }, { id: 'area-gb', name: 'Great Basin (sample)', code: 'GB' }]
 
 export const UNITS: Unit[] = [
   { id: 'unit-area-office', name: 'Area Office', areaId: 'area-nr' },

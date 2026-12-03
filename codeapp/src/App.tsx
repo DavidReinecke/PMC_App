@@ -6,9 +6,9 @@ import { createDataverseProvider } from './data/dataverseProvider'
 import { begin, trackProvider } from './ui/busy'
 import { UNASSIGNED } from './data/reporting'
 import LoadingOverlay from './components/LoadingOverlay'
-import { computeAccess } from './data/access'
+import { computeAccess, roleAppliesIn, visibleAreaIds } from './data/access'
 import { getHostUser } from './host'
-import { ENABLED_AREAS, isEnabledArea } from './config'
+import { ENABLED_AREAS, isEnabledArea, rosterPrefix } from './config'
 import OrgChart from './components/OrgChart'
 import PositionDrawer from './components/PositionDrawer'
 import TableOfOrg from './screens/TableOfOrg'
@@ -34,6 +34,12 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 // "Preview as" choices, shown only with sample data so every role's view can be tried
+/** The area to open first: the one the person's role is for, else the first area they may see. */
+function homeArea(roles: RoleAssignment[], areas: Area[]): string {
+  const vis = new Set(visibleAreaIds(roles, areas.map((a) => a.id)))
+  return (roles.find((r) => !r.allAreas && r.areaId && vis.has(r.areaId))?.areaId ?? areas.find((a) => vis.has(a.id))?.id) || ''
+}
+
 const PREVIEWS: { label: string; person: Person; roles: RoleAssignment[] }[] = [
   { label: 'Data administrator, all areas', person: { name: 'Pat Sample', email: 'pat.sample@example.gov' }, roles: [{ role: 'Data administrator', areaId: null, allAreas: true }] },
   { label: 'GW11+ approver', person: { name: 'Dana Whitfield', email: 'dana.whitfield@example.gov' }, roles: [{ role: 'GW11+ approver', areaId: 'area-nr', allAreas: false }] },
@@ -43,6 +49,8 @@ const PREVIEWS: { label: string; person: Person; roles: RoleAssignment[] }[] = [
   { label: 'HR', person: { name: 'Casey Whitmore', email: 'casey.whitmore@example.gov' }, roles: [{ role: 'HR', areaId: 'area-nr', allAreas: false }] },
   { label: 'Requestor (any employee, no role)', person: { name: 'Colby Reyes', email: 'colby.reyes@example.gov' }, roles: [] },
   { label: 'Requestor with a hiring action (Sam Delgado)', person: { name: 'Sam Delgado', email: 'sam.delgado@example.gov' }, roles: [] },
+  { label: 'Viewer, all areas (awareness)', person: { name: 'Avery Lane', email: 'avery.lane@example.gov' }, roles: [{ role: 'Viewer', areaId: null, allAreas: true }] },
+  { label: 'GW11+ approver, Great Basin only', person: { name: 'Gale Moreno', email: 'gale.moreno@example.gov' }, roles: [{ role: 'GW11+ approver', areaId: 'area-gb', allAreas: false }] },
   { label: 'Employee, no role', person: { name: 'Taylor Brooks', email: 'taylor.brooks@example.gov' }, roles: [] },
 ]
 
@@ -104,9 +112,9 @@ export default function App() {
         }
         if (!live) return
         // Only the areas listed in config.ts. If none match, show them all and say so, rather than an empty app.
-        const shown = a.filter(isEnabledArea)
+        const shown = provider.kind === 'dataverse' ? a.filter(isEnabledArea) : a
         if (a.length && !shown.length) setLoadError(`No geographic area matches ${ENABLED_AREAS.join(', ')} (see src/config.ts). Showing all areas.`)
-        setAreas(shown.length ? shown : a); setRoles(roles); setSetupMode(setup); setAreaId((cur) => cur || (shown.length ? shown : a)[0]?.id || '')
+        setAreas(shown.length ? shown : a); setRoles(roles); setSetupMode(setup); setAreaId((cur) => cur || homeArea(roles, shown.length ? shown : a))
       } catch (e) { if (live) setLoadError(String((e as Error)?.message ?? e)) }
     })()
     return () => { live = false }
@@ -123,8 +131,13 @@ export default function App() {
 
   // Acting as one chosen role, or as all of the user's roles together
   const roleKeyOf = (r: RoleAssignment) => `${r.role}|${r.areaId ?? ''}|${r.allAreas ? 1 : 0}`
-  const ROLE_ORDER = ['Data administrator', 'GW11+ approver', 'GS/GW 10- approver', 'Budget', 'HR', 'PMC member']
-  const sortedRoles = useMemo(() => [...allRoles].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)), [allRoles])
+  const ROLE_ORDER = ['Data administrator', 'GW11+ approver', 'GS/GW 10- approver', 'Budget', 'HR', 'PMC member', 'Viewer']
+  // Only the areas the person's roles cover. A role for one area gives no view of any other area.
+  const visibleAreas = useMemo(() => { const ids = new Set(visibleAreaIds(allRoles, areas.map((a) => a.id))); return areas.filter((a) => ids.has(a.id)) }, [allRoles, areas])
+  // If the area being viewed is not one this person may see (for example after switching to a person with a one-area role), move to one they may.
+  useEffect(() => { if (areaId && visibleAreas.length && !visibleAreas.some((a) => a.id === areaId)) { setAreaId(visibleAreas[0].id); setSelectedId(null) } }, [areaId, visibleAreas])
+  // Only the roles that apply in the area being viewed. In another area the person acts as an ordinary requestor or a viewer.
+  const sortedRoles = useMemo(() => allRoles.filter((r) => !areaId || roleAppliesIn(r, areaId)).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)), [allRoles, areaId])
   // Everyone is a requestor. "requestor" means acting with no assigned role, to see what an ordinary user sees
   const activeKey = roleKey === 'requestor' || sortedRoles.some((r) => roleKeyOf(r) === roleKey) ? roleKey : sortedRoles[0] ? roleKeyOf(sortedRoles[0]) : 'requestor'
   const roles = useMemo(() => (activeKey === 'requestor' ? [] : sortedRoles.filter((r) => roleKeyOf(r) === activeKey)), [sortedRoles, activeKey])
@@ -185,8 +198,8 @@ export default function App() {
           ))}
         </nav>
         <div className="who">
-          {access.canSeeAll && areas.length > 1
-            ? <select value={areaId} onChange={(e) => { setAreaId(e.target.value); setSelectedId(null) }} aria-label="Geographic area">{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          {visibleAreas.length > 1
+            ? <select value={areaId} onChange={(e) => { setAreaId(e.target.value); setSelectedId(null) }} aria-label="Geographic area">{visibleAreas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
             : <span className="mute">{areas.find((a) => a.id === areaId)?.name} · your area</span>}
           {allRoles.length > 0 && (
             <label className="rolepick">Acting as
@@ -238,7 +251,7 @@ export default function App() {
           {tab === 'roster' && access.isDA && <RosterImport {...ctx} />}
         </section>
         {showDrawer && selected && (
-          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetFunding={access.canFund ? changeFunding : undefined} onSetOrgCode={changeOrgCode} onRequestUpdate={access.canRequest ? (p) => { setIncPrefill(p.id); setSelectedId(null); setTab('inc') } : undefined} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} onRemove={dropPosition} />
+          <PositionDrawer orgPrefix={rosterPrefix(areas.find((a) => a.id === areaId)?.code ?? '')} position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetFunding={access.canFund ? changeFunding : undefined} onSetOrgCode={changeOrgCode} onRequestUpdate={access.canRequest ? (p) => { setIncPrefill(p.id); setSelectedId(null); setTab('inc') } : undefined} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} onRemove={dropPosition} />
         )}
       </main>
       <LoadingOverlay />

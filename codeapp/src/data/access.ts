@@ -3,7 +3,7 @@ import type { Position, RoleAssignment, RoleName } from './types'
 // Same rules as the canvas app's OnStart formulas.
 export interface Access {
   isDAAll: boolean; isDA: boolean; isChief: boolean; isBudget: boolean; isPMC: boolean; isHR: boolean; canStage: boolean
-  canSeeAll: boolean; canEditInc: boolean; canDetail: boolean
+  canEditInc: boolean; canDetail: boolean
   canFund: boolean; canPMC: boolean; canRequest: boolean; canEditReports: boolean
 }
 
@@ -25,7 +25,6 @@ export function computeAccess(roles: RoleAssignment[]): Access {
   return {
     isDAAll, isDA, isChief, isBudget, isPMC, isHR,
     canStage: isHR || isDA,   // only HR (and data administrators) move a hiring action between stages, add notes and set the entry on duty date
-    canSeeAll: isChief || isDAAll,
     canEditInc: isDA || isChief,
     canDetail: isDA || isChief,
     canFund: isBudget || isDA,
@@ -46,4 +45,17 @@ export function descendantIds(rootIds: Set<string>, all: Position[]): Set<string
     for (const p of all) if (p.supervisorId && out.has(p.supervisorId) && !out.has(p.id)) { out.add(p.id); grew = true }
   }
   return out
+}
+
+/** True when the role assignment applies in that geographic area. */
+export const roleAppliesIn = (r: RoleAssignment, areaId: string) => r.allAreas || r.areaId === areaId
+
+/**
+ * The geographic areas a person may look at. A role for one area shows only that area. A role for all areas shows every area.
+ * Someone with no role (an ordinary requestor) may look at any area, because anyone can raise a request and there is no sensitive data.
+ */
+export function visibleAreaIds(roles: RoleAssignment[], allAreaIds: string[]): string[] {
+  if (!roles.length || roles.some((r) => r.allAreas)) return allAreaIds
+  const mine = new Set(roles.map((r) => r.areaId))
+  return allAreaIds.filter((id) => mine.has(id))
 }

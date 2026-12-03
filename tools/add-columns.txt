@@ -56,7 +56,8 @@ $Options = @(
   @('wfp_hiringaction',   'wfp_stage', 100000012, 'Onboarding complete'),
   @('wfp_positionrequest', 'wfp_requesttype', 100000002, 'Fill with detailer'),
   @('wfp_positionrequest', 'wfp_requesttype', 100000003, 'Non-competitive reassignment'),
-  @('wfp_roleassignment', 'wfp_role',  100000007, 'HR')
+  @('wfp_roleassignment', 'wfp_role',  100000007, 'HR'),
+  @('wfp_roleassignment', 'wfp_role',  100000008, 'Viewer')
 )
 
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }

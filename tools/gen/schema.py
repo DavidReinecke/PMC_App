@@ -63,7 +63,7 @@ TABLES = [
   dict(name='wfp_roleassignment', display='Role Assignment', plural='Role Assignments', primary=('wfp_name', 'Person', 120),
        desc='Who holds which role, for which geographic area. Supervisors are derived from the position hierarchy.',
        cols=[('wfp_useremail', 'User email', 'text', 160, 'Entra ID sign-in (UPN)'),
-             ('wfp_role', 'Role', 'choice', ch('Budget', 'Area fire chief', 'Deputy chief', 'Assistant Chief Operations', 'Assistant Chief Support Services', 'PMC member', 'Data administrator', 'HR'), ''),
+             ('wfp_role', 'Role', 'choice', ch('Budget', 'Area fire chief', 'Deputy chief', 'Assistant Chief Operations', 'Assistant Chief Support Services', 'PMC member', 'Data administrator', 'HR', 'Viewer'), ''),
              ('wfp_status', 'Assignment status', 'choice', ch('Active', 'Ended'), ''),
              ('wfp_geographicarea', 'Geographic area', 'lookup', 'wfp_geographicarea', 'Empty with All areas = yes'),
              ('wfp_allareas', 'All areas', 'bool', None, 'Only for data administrators'),

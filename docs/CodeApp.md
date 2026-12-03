@@ -266,3 +266,12 @@ Approving an Add position request only adds a vacant position to the Table of Or
 ## Funding status
 
 An occupied position always shows funding Approved, since that money is already being spent. For a vacant position, Budget and data administrators can change the funding status in the position drawer on the Tables of Organization tab (and on Vacancies & Hiring).
+
+## Geographic areas and who sees what
+
+- A role assigned to one geographic area shows only that area. The person opens in that area and gets no area picker.
+- A role assigned to all areas shows every area, with an area picker in the header. Roles apply only in the area being viewed, so a person with a role for one area and no role in another acts as an ordinary requestor there.
+- The **Viewer** role is read only. Give it for all areas to people who need organizational awareness. It adds no actions of its own. The person can still switch to Requestor to raise a request.
+- People with no role at all can look at any area, since anyone may raise a request.
+- This is enforced in the app, not in Dataverse. All geographic areas share the same tables because there is no sensitive data.
+- Run `add-columns.txt` once to add the Viewer option to the Role choice.

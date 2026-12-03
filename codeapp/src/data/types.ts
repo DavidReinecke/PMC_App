@@ -36,7 +36,7 @@ export interface Position {
 }
 
 export type RoleName =
-  | 'Budget' | 'GW11+ approver' | 'GS/GW 10- approver' | 'PMC member' | 'HR' | 'Data administrator'
+  | 'Budget' | 'GW11+ approver' | 'GS/GW 10- approver' | 'PMC member' | 'HR' | 'Data administrator' | 'Viewer'
 
 export interface RoleAssignment { role: RoleName; areaId: string | null; allAreas: boolean }
 
