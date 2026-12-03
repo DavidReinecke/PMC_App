@@ -20,7 +20,7 @@ import Labor from './screens/Labor'
 import Roles from './screens/Roles'
 import Areas from './screens/Areas'
 import Units from './screens/Units'
-import { applyIncumbent, removePosition, setFunding, setCustomTitle, setOrgCode, setSupervisor } from './data/services'
+import { applyIncumbent, selectedPeople, removePosition, setFunding, setCustomTitle, setOrgCode, setSupervisor } from './data/services'
 import type { Ctx } from './ui/kit'
 
 type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roster' | 'roles' | 'units' | 'areas'
@@ -260,7 +260,7 @@ export default function App() {
           {tab === 'roster' && access.isDA && <RosterImport {...ctx} />}
         </section>
         {showDrawer && selected && (
-          <PositionDrawer orgPrefix={rosterPrefix(areas.find((a) => a.id === areaId)?.code ?? '')} position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetFunding={access.canFund ? changeFunding : undefined} onSetOrgCode={changeOrgCode} onRequestUpdate={access.canRequest ? (p) => { setIncPrefill(p.id); setSelectedId(null); setTab('inc') } : undefined} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} onRemove={dropPosition} />
+          <PositionDrawer orgPrefix={rosterPrefix(areas.find((a) => a.id === areaId)?.code ?? '')} position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetFunding={access.canFund ? changeFunding : undefined} selectedPerson={selectedPeople(hiring).get(selected.id)} onSetOrgCode={changeOrgCode} onRequestUpdate={access.canRequest ? (p) => { setIncPrefill(p.id); setSelectedId(null); setTab('inc') } : undefined} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} onRemove={dropPosition} />
         )}
       </main>
       <LoadingOverlay />

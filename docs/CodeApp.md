@@ -285,3 +285,7 @@ An occupied position always shows funding Approved, since that money is already 
 ## Approvals and update history on a hiring action
 
 Open a hiring action on Vacancies & Hiring. Right under the requestor, **Approvals** shows who on the PMC approved or returned the request (with their comment and the date) and each selection approval step: who approved or returned it, when, and any comment, plus the steps still waiting. Below it, **Update history** lists every change recorded for the action and its request, newest first, with the time, who made it and any note. History starts from the version that added it. Changes made before then may be missing.
+
+## Selected person on the Table of Organization
+
+From the day a selection is approved until HR marks onboarding complete, the Incumbent column and the position drawer show the selected person and their entry on duty date, for example "Selected: Jordan Ellis · EOD Dec 24, 2026" ("EOD date not set" until HR sets it). Until the EOD date arrives the position keeps its current occupant (a detailer, for example). The person becomes the incumbent when the entry on duty is recorded, and the Selected line disappears when HR marks onboarding complete.

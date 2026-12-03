@@ -388,6 +388,14 @@ export const POST_STAGES: Stage[] = ['Selection approved', 'Final offer letter s
 /** HR marks onboarding complete as the last step. The action then leaves the active Onboarding list and stays in its History. */
 export const isOnboardingDone = (h: Pick<HiringAction, 'stage'>) => h.stage === 'Onboarding complete'
 /** Stages HR picks by hand after approval. EOD date set happens when HR enters the date. */
+/** The person selected for each position, from the day selection is approved until HR marks onboarding complete. Keyed by Position.id. */
+export function selectedPeople(hiring: HiringAction[]): Map<string, HiringAction> {
+  const m = new Map<string, HiringAction>()
+  for (const h of [...hiring].sort((a, b) => a.actionId.localeCompare(b.actionId))) {
+    if (POST_STAGES.includes(h.stage) && h.stage !== 'Onboarding complete' && h.candidate.trim()) m.set(h.positionId, h)
+  }
+  return m
+}
 export const POST_SETTABLE: Stage[] = ['Selection approved', 'Final offer letter sent', 'Offer accepted']
 export const isOnboarded = (h: HiringAction, pos?: Position) => h.stage === 'EOD date set' && !!h.candidate && pos?.status === 'Filled' && pos.incumbent === h.candidate
 

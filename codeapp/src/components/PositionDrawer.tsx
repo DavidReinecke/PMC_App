@@ -1,6 +1,6 @@
 import { orgCodesForPrefix, orgName } from '@/data/orgCodes'
 import { useEffect, useState } from 'react'
-import type { Position } from '@/data/types'
+import type { HiringAction, Position } from '@/data/types'
 import { descendantIds, type Access } from '@/data/access'
 import { UNASSIGNED, reportState } from '@/data/reporting'
 import { displayTitle, hasCustomTitle } from '@/data/titles'
@@ -19,6 +19,8 @@ interface Props {
   onSetCustomTitle?: (p: Position, title: string) => Promise<void>
   onSetOrgCode?: (p: Position, code: string) => Promise<void>
   onRequestUpdate?: (p: Position) => void
+  /** The person selected for this position, until HR marks onboarding complete */
+  selectedPerson?: HiringAction
   /** WF plus the area code. The org code list shows only this area's orgs. */
   orgPrefix?: string
   /** Budget and data administrators, vacant positions. An occupied position is always Approved. */
@@ -29,7 +31,7 @@ interface Props {
 
 const daysSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 86400000)) : 0)
 
-export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle, onSetOrgCode, onRequestUpdate, onSetFunding, onRemove, orgPrefix }: Props) {
+export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle, onSetOrgCode, onRequestUpdate, onSetFunding, selectedPerson, onRemove, orgPrefix }: Props) {
   const vac = p.status === 'Vacant'
   const reports = all.filter((x) => x.supervisorId === p.id).sort((a, b) => a.positionId.localeCompare(b.positionId))
   const sibs = p.supervisorId ? all.filter((x) => x.supervisorId === p.supervisorId).sort((a, b) => a.positionId.localeCompare(b.positionId)) : [p]
@@ -125,6 +127,7 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
             <div><dt>Pay plan and grade</dt><dd>{p.payPlan}-{p.grade}</dd></div>
             {p.series && <div><dt>Series</dt><dd>{p.series}</dd></div>}
             <div><dt>Employment type</dt><dd>{p.employmentType}</dd></div>
+            {selectedPerson && <div><dt>Selected</dt><dd>{selectedPerson.candidate} · {selectedPerson.entryOnDuty ? `EOD ${new Date(selectedPerson.entryOnDuty + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'EOD date not set'}</dd></div>}
             <div><dt>Funding</dt><dd>{vac && onSetFunding
               ? <select value={p.fundingStatus} onChange={async (e) => { setErr(''); try { await onSetFunding(p, e.target.value as Position['fundingStatus']) } catch (x) { setErr(x instanceof Error ? x.message : String(x)) } }}>{['Approved', 'Pending', 'Not approved'].map((f) => <option key={f}>{f}</option>)}</select>
               : p.fundingStatus}</dd></div>

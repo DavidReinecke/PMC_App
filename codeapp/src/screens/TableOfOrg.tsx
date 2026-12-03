@@ -1,10 +1,10 @@
 import { orgName } from '@/data/orgCodes'
 import { useEffect, useMemo, useState } from 'react'
 import type { Detail, HiringAction } from '@/data/types'
-import { invalidSupervisors, setCustomTitle, setSupervisor } from '@/data/services'
+import { invalidSupervisors, selectedPeople, setCustomTitle, setSupervisor } from '@/data/services'
 import { displayTitle, hasCustomTitle } from '@/data/titles'
 import { UNASSIGNED, isUnassigned, reportState } from '@/data/reporting'
-import { Tag, useAction, type Ctx } from '@/ui/kit'
+import { Tag, fmtDate, useAction, type Ctx } from '@/ui/kit'
 import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
 import { compareUnits } from '@/data/sort'
 import { STAGE_TONE } from './Vacancies'
@@ -36,6 +36,8 @@ export default function TableOfOrg(c: Props) {
     }
     return m
   }, [details, byId])
+  // The person selected for a position, with their entry on duty date, until HR marks onboarding complete
+  const selected = useMemo(() => selectedPeople(hiring), [hiring])
   // The hiring action in progress for each vacant position
   const stageOf = useMemo(() => new Map(hiring.map((h) => [h.positionId, h.stage] as const)), [hiring])
 
@@ -52,7 +54,7 @@ export default function TableOfOrg(c: Props) {
       (rep === 'All' || (rep === 'Unassigned' ? isUnassigned(p) : !!p.isTop && !p.supervisorId)) &&
       (unit === 'All units' || p.unitName === unit) &&
       (effTitle === 'All titles' || displayTitle(p) === effTitle) &&
-      (!q || `${p.positionId} ${p.orgCode ?? ''} ${orgName(p.orgCode)} ${p.title} ${p.customTitle ?? ''} ${p.incumbent} ${p.employeeId ?? ''} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.customTitle ?? ''} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
+      (!q || `${p.positionId} ${p.orgCode ?? ''} ${orgName(p.orgCode)} ${p.title} ${p.customTitle ?? ''} ${p.incumbent} ${selected.get(p.id)?.candidate ?? ''} ${p.employeeId ?? ''} ${(detailers.get(p.id) ?? []).join(' ')} ${boss ? `${boss.positionId} ${boss.title} ${boss.customTitle ?? ''} ${boss.incumbent}` : ''}`.toLowerCase().includes(q.toLowerCase()))
   }).sort((x, y) => x.positionId.localeCompare(y.positionId)), [positions, byId, detailers, q, status, unit, effTitle, rep])
   const unitNames = ['All units', ...Array.from(new Set([...units.map((u) => u.name), ...positions.map((p) => p.unitName)])).sort(compareUnits)]
 
@@ -136,7 +138,7 @@ export default function TableOfOrg(c: Props) {
                         {access.isDA && <button className="btn small linkish" disabled={a.busy} onClick={(e) => { e.stopPropagation(); setTitleDraft(p.customTitle ?? ''); setEditingTitle(p.id) }}>{hasCustomTitle(p) ? 'Edit title' : 'Custom title'}</button>}</>
                     )}
                   </td>
-                  <td>{p.status === 'Filled' ? <>{p.incumbent}<span className={'eid' + (p.employeeId ? '' : ' none')}>{p.employeeId ? `ID ${p.employeeId}` : 'No Employee Common Id'}</span></> : <><span className="vacant-text">Vacant</span>{detailers.get(p.id) ? <span className="detailer"> - Detailer {detailers.get(p.id)!.join(', ')}</span> : p.previousIncumbent ? <span className="vacant-text"> · was {p.previousIncumbent}</span> : null}</>}</td>
+                  <td>{p.status === 'Filled' ? <>{p.incumbent}<span className={'eid' + (p.employeeId ? '' : ' none')}>{p.employeeId ? `ID ${p.employeeId}` : 'No Employee Common Id'}</span></> : <><span className="vacant-text">Vacant</span>{detailers.get(p.id) ? <span className="detailer"> - Detailer {detailers.get(p.id)!.join(', ')}</span> : p.previousIncumbent ? <span className="vacant-text"> · was {p.previousIncumbent}</span> : null}</>}{selected.get(p.id) && <div className="selected small"><b>Selected:</b> {selected.get(p.id)!.candidate} · {selected.get(p.id)!.entryOnDuty ? `EOD ${fmtDate(selected.get(p.id)!.entryOnDuty)}` : 'EOD date not set'}</div>}</td>
                   <td className="reports" onClick={(e) => { if (editing === p.id) e.stopPropagation() }}>
                     {editing === p.id ? (
                       <SupervisorPicker autoFocus positions={positions} exclude={invalidSupervisors(p, positions)} onPick={(id) => move([p.id], id)} onCancel={() => { if (!a.busy) setEditing(null) }} />

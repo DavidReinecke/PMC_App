@@ -172,6 +172,7 @@ td.empty { text-align: center; color: var(--mute); padding: 28px; }
 .banner.err { background: color-mix(in srgb, #d9534f 18%, var(--bg)); }
 
 .detailer { color: var(--sel); font-weight: 600; }
+.selected { color: var(--sel); margin-top: 2px; }
 .stage-line { margin-top: 4px; }
 .bulkbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--sel) 10%, var(--bg)); }
 .bulkbar select { max-width: 420px; }
