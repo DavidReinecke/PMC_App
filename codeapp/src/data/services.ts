@@ -222,7 +222,7 @@ export async function approvalSummary(p: DataProvider, r: PositionRequest): Prom
     const boss = pos?.supervisorId ? positions.find((x) => x.id === pos.supervisorId) : undefined
     return `${r.requestId} approved. ${label} was added to the Table of Organization${pos?.unitName ? ` in ${pos.unitName}` : ''} as a vacant position${boss ? `, reporting to ${boss.positionId} ${boss.title}` : ' with no supervisor yet'}. Its funding status is Pending until funding is set. Nothing is advertised: submit a separate Advertise vacancy request when it is ready to fill.`
   }
-  if (PERSON_REQUEST_TYPES.includes(r.type)) return `${r.requestId} approved. ${ha ? `Hiring action ${ha.actionId} was opened for ${r.personName} at ${ha.stage}, under Onboarding on Vacancies & Hiring. ` : ''}${r.requestedBy} is emailed to submit the request in HRSD.`
+  if (PERSON_REQUEST_TYPES.includes(r.type)) return `${r.requestId} approved. ${ha ? `Hiring action ${ha.actionId} was opened for ${r.personName} at ${ha.stage}, under Onboarding on Vacancies & Hiring. ` : ''}${r.requestedBy} is emailed to submit the request in HRSD with the selectee's resume, most recent SF-50, most recent EPAP and a Statement of Specialized Experience.`
   return `${r.requestId} approved. ${ha ? `Hiring action ${ha.actionId} for ${label} is at ${ha.stage} on Vacancies & Hiring. ` : ''}${r.requestedBy} is emailed to submit the request in HRSD.`
 }
 

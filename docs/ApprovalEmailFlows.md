@@ -135,3 +135,5 @@ Flows 4 and 5 (PMC decisions) carry the PMC's notes, who decided, and the reques
 - The flows need a third connection, **Approvals**, picked when you open each flow in Power Automate. The email-answered decisions are saved under the connection owner, and the approver's name is recorded from their response.
 - These flows do not write the app's history log lines (Approvals, Stage change) the way the app does.
 
+
+When a **Fill with detailer** or **Non-competitive reassignment** request is approved, the email to the requestor also lists what to include with the HRSD submission: the selectee's resume, most recent SF-50, most recent EPAP and a Statement of Specialized Experience.

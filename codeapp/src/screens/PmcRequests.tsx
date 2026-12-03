@@ -82,7 +82,7 @@ function WhatHappens({ r }: { r: PositionRequest }) {
       ? 'Adds the position to the Table of Organization in the chosen unit as a vacant position, reporting to the position the requestor named, with funding status Pending. Nothing is advertised. When it is ready to fill, the requestor submits a separate Advertise vacancy request.'
       : r.type === 'Advertise vacancy'
         ? 'Opens a hiring action at Cleared to advertise on Vacancies & Hiring. The requestor is emailed to submit the request in HRSD.'
-        : `Opens a hiring action for ${r.personName || 'the person'} at Selection approved, under Onboarding on Vacancies & Hiring, so HR can track the paperwork and entry on duty date. The requestor is emailed to submit the request in HRSD.`
+        : `Opens a hiring action for ${r.personName || 'the person'} at Selection approved, under Onboarding on Vacancies & Hiring, so HR can track the paperwork and entry on duty date. The requestor is emailed to submit the request in HRSD with the selectee's resume, most recent SF-50, most recent EPAP and a Statement of Specialized Experience.`
   return <p className="mute small"><b>{r.status === 'Cleared' ? 'What approval did:' : 'What approving does:'}</b> {text}</p>
 }
 
