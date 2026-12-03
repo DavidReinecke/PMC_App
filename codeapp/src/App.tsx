@@ -166,7 +166,7 @@ export default function App() {
   }
 
   const notify = useCallback((m: string) => { setNotice(m); setTimeout(() => setNotice(''), 5000) }, [])
-  const ctx: Ctx = { provider, areaId, user, access, roles, positions, units, reload: load, notify }
+  const ctx: Ctx = { provider, areaId, user, access, roles, positions, units, reload: load, notify, openPosition: (id) => { setTab('toe'); setSelectedId(id) } }
   const showDrawer = (tab === 'chart' || tab === 'toe') && selected
 
   return (

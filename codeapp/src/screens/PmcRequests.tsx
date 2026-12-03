@@ -85,7 +85,7 @@ function WhatHappens({ r }: { r: PositionRequest }) {
   return <p className="mute small"><b>{r.status === 'Cleared' ? 'What approval did:' : 'What approving does:'}</b> {text}</p>
 }
 
-function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: PositionRequest; mine: boolean; posName: (id: string | null) => string; onClose: () => void; onDone: (m: string) => void; onEdit: () => void }) {
+function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: PositionRequest; mine: boolean; posName: (id: string | null) => string; onClose: () => void; onDone: (m: string) => void | Promise<void>; onEdit: () => void }) {
   const [comment, setComment] = useState('')
   const [approved, setApproved] = useState<Priority>(r.priority)
   const a = useAction()
@@ -152,7 +152,7 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
           <Field label="Comment (required to return)" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           {a.err && <div className="err">{a.err}</div>}
           <div className="row">
-            <button className="btn pri" disabled={a.busy} onClick={async () => { let msg = ''; if (await a.run(async () => { const res = await clearRequest(c.provider, r, comment, approved, actor, c.roles); msg = await approvalSummary(c.provider, res) })) onDone(msg || `${r.requestId} approved.`) }}>Approve</button>
+            <button className="btn pri" disabled={a.busy} onClick={async () => { let msg = '', newPos: string | null = null; if (await a.run(async () => { const res = await clearRequest(c.provider, r, comment, approved, actor, c.roles); msg = await approvalSummary(c.provider, res); if (r.type === 'Add position') newPos = res.positionId })) { await onDone(msg || `${r.requestId} approved.`); if (newPos) c.openPosition?.(newPos) } }}>Approve</button>
             <button className="btn" disabled={a.busy || !comment.trim()} title="Enter a comment to add it without deciding" onClick={async () => { if (await a.run(() => commentRequest(c.provider, r, comment, actor))) onDone(`Comment added to ${r.requestId}.`) }}>Comment only</button>
             <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => returnRequest(c.provider, r, comment, actor, c.roles))) onDone(`${r.requestId} returned to ${r.requestedBy}.`) }}>Return</button>
           </div>

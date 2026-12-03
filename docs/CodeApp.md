@@ -251,4 +251,5 @@ Approving an **Add position** request does three things at once, and the app now
 2. A hiring action is opened for it at **Cleared to advertise** on Vacancies & Hiring.
 3. The requestor is emailed (flow 4) that it was approved and to submit the request in HRSD.
 The approver sees this summary after approving, the request details say what approving does before the decision, and an approved request shows the position it created.
+After approving an Add position request the app goes straight to the Table of Organization with the new position open. The position gets the next P-number in sequence (the same numbering the roster import uses) and the app checks that it can read the position back before it marks the request approved.
 

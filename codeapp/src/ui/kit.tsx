@@ -7,6 +7,8 @@ import type { Person, Position, RoleAssignment, Unit } from '@/data/types'
 export interface Ctx {
   provider: DataProvider; areaId: string; user: Person; access: Access; roles: RoleAssignment[]
   positions: Position[]; units: Unit[]; reload: () => Promise<void>; notify: (msg: string) => void
+  /** Go to the Table of Organization with this position open */
+  openPosition?: (id: string) => void
 }
 
 /** Load data for a screen and reload it after a change. */

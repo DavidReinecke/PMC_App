@@ -173,12 +173,17 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
     const unit = (await p.listUnits(r.areaId)).find((u) => u.id === r.unitId)
     // The requestor said who the new position reports to. If that position no longer exists it is left unassigned.
     const boss = r.reportsToId ? (await p.listPositions(r.areaId)).find((x) => x.id === r.reportsToId) : undefined
+    // Numbered like the roster import does: one after the highest P-number, removed positions included
+    const all = [...(await p.listPositions(r.areaId)), ...(await p.listRemovedPositions(r.areaId))]
+    const next = all.reduce((m, x) => Math.max(m, parseInt(x.positionId.replace(/\D+/g, ''), 10) || 0), 0) + 1
     const created = await p.createPosition({
-      positionId: `P-${Date.now().toString().slice(-6)}`, title: r.proposedTitle, areaId: r.areaId, unitId: r.unitId ?? '', unitName: unit?.name ?? '',
+      positionId: `P-${String(next).padStart(4, '0')}`, title: r.proposedTitle, areaId: r.areaId, unitId: r.unitId ?? '', unitName: unit?.name ?? '',
       payPlan: r.payPlan, grade: r.grade, series: '', employmentType: r.employmentType, status: 'Vacant', incumbent: '', incumbentEmail: '',
       previousIncumbent: '', supervisorId: boss?.id ?? null, fundingStatus: 'Pending', vacantSince: today(),
     })
     positionId = created.id
+    // Make sure it really is there before the request is marked approved
+    need((await p.listPositions(r.areaId)).some((x) => x.id === created.id), `The new position ${created.positionId} was saved but could not be found again. Check the Position table, and do not approve the request twice.`)
   }
   need(positionId, 'The request has no position.')
   // A detail or a non-competitive reassignment names the person up front, so nothing is advertised. It still opens a hiring
