@@ -7,7 +7,7 @@ import { PERSON_REQUEST_TYPES } from './types'
 import { positionIdMaker } from './positionIds'
 import type {
   ApproverGroup, EventType, HiringAction, IncumbentUpdate, LaborSetting, PayPlan, PayRate, Priority, Position, PositionRequest,
-  Area, RoleAssignment, RoleName, RoleRow, SelectionStep, Stage,
+  Area, RoleAssignment, RoleName, RoleRow, SelectionStep, Stage, Unit,
 } from './types'
 
 export const today = () => new Date().toISOString().slice(0, 10)
@@ -532,12 +532,23 @@ export async function updateArea(p: DataProvider, a: Area, patch: { name?: strin
   return p.updateArea(a.id, body)
 }
 
+// Units belong to one area. A data administrator for that area (or for all areas) manages them.
+const needUnitAdmin = (roles: RoleAssignment[], areaId: string) => need(roles.some((r) => r.role === 'Data administrator' && roleAppliesIn(r, areaId)), 'Only a data administrator for this area can manage its units.')
+const validUnit = async (p: DataProvider, areaId: string, name: string, code: string, selfId?: string) => {
+  need(name.trim(), 'Enter the unit name.')
+  need(/^[A-Za-z0-9]{2,6}$/.test(code.trim()), 'Enter the unit code, 2 to 6 letters or digits, for example YR.')
+  const units = (await p.listUnits(areaId)).filter((u) => u.id !== selfId)
+  need(!units.some((u) => u.name.trim().toLowerCase() === name.trim().toLowerCase()), 'That area already has a unit with that name.')
+  need(!units.some((u) => (u.code ?? '').toUpperCase() === code.trim().toUpperCase()), 'That area already has a unit with that code.')
+}
 export async function addUnit(p: DataProvider, d: { name: string; code: string; areaId: string }, roles: RoleAssignment[]) {
-  needAreaAdmin(roles)
-  need(d.name.trim(), 'Enter the unit name.')
-  need(/^[A-Za-z0-9]{2,6}$/.test(d.code.trim()), 'Enter the unit code, 2 to 6 letters or digits, for example YR.')
-  const units = await p.listUnits(d.areaId)
-  need(!units.some((u) => u.name.trim().toLowerCase() === d.name.trim().toLowerCase()), 'That area already has a unit with that name.')
-  need(!units.some((u) => (u.code ?? '').toUpperCase() === d.code.trim().toUpperCase()), 'That area already has a unit with that code.')
+  needUnitAdmin(roles, d.areaId)
+  await validUnit(p, d.areaId, d.name, d.code)
   return p.createUnit({ name: d.name.trim(), code: d.code.trim().toUpperCase(), areaId: d.areaId })
+}
+/** Rename a unit or change its code. Position numbers already issued keep the old code. */
+export async function editUnit(p: DataProvider, u: Unit, d: { name: string; code: string }, roles: RoleAssignment[]) {
+  needUnitAdmin(roles, u.areaId)
+  await validUnit(p, u.areaId, d.name, d.code, u.id)
+  return p.updateUnit(u.id, { name: d.name.trim(), code: d.code.trim().toUpperCase() })
 }

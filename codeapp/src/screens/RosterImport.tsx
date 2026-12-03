@@ -21,7 +21,29 @@ const newDraft = (person: RosterPerson, unitId: string): Draft => ({
 })
 const complete = (d: Draft) => d.mode !== 'skip' && !!d.title.trim() && (d.mode === 'fill' ? !!d.fillPositionId : !!d.unitId && d.grade > 0)
 
+/**
+ * A data administrator for all areas chooses which area the roster is for. A data administrator for one area imports for that area only.
+ */
 export default function RosterImport(c: Ctx) {
+  const forAll = c.roles.some((r) => r.role === 'Data administrator' && r.allAreas)
+  const [pick, setPick] = useState('')
+  const chosen = forAll ? pick : c.areaId
+  const { data: positions } = useLoad(() => (chosen ? c.provider.listPositions(chosen) : Promise.resolve([] as Position[])), [chosen], [] as Position[])
+  const { data: units } = useLoad(() => (chosen ? c.provider.listUnits(chosen) : Promise.resolve([])), [chosen], [] as Ctx['units'])
+  if (!forAll) return <RosterImportFor key={c.areaId} {...c} />
+  return (
+    <div className="page">
+      <div className="filters">
+        <label className="inl">Import the roster for <select aria-label="Area to import for" value={pick} onChange={(e) => setPick(e.target.value)}><option value="">Choose an area…</option>{c.areas.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <span className="mute small">The roster rows for the area you choose are used. Rows for other areas are ignored.</span>
+      </div>
+      {chosen && <RosterImportFor key={chosen} {...c} areaId={chosen} positions={positions} units={units} />}
+      {!chosen && <p className="mute">Choose the area first, so the roster is matched to the right units and positions.</p>}
+    </div>
+  )
+}
+
+function RosterImportFor(c: Ctx) {
   const { data: areas } = useLoad(() => c.provider.listAreas(), [], [] as { id: string; code: string; name: string }[])
   const area = areas.find((a) => a.id === c.areaId)
   const [parsed, setParsed] = useState<ParsedRoster | null>(null)

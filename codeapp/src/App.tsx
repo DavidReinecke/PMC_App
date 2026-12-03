@@ -19,10 +19,11 @@ import Vacancies from './screens/Vacancies'
 import Labor from './screens/Labor'
 import Roles from './screens/Roles'
 import Areas from './screens/Areas'
+import Units from './screens/Units'
 import { applyIncumbent, removePosition, setFunding, setCustomTitle, setOrgCode, setSupervisor } from './data/services'
 import type { Ctx } from './ui/kit'
 
-type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roster' | 'roles' | 'areas'
+type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roster' | 'roles' | 'units' | 'areas'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'chart', label: 'Org Chart' },
   { id: 'toe', label: 'Tables of Organization' },
@@ -32,6 +33,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'inc', label: 'Incumbents' },
   { id: 'roster', label: 'Roster Import' },
   { id: 'roles', label: 'Role Assignments' },
+  { id: 'units', label: 'Units' },
   { id: 'areas', label: 'Areas' },
 ]
 
@@ -53,6 +55,7 @@ const PREVIEWS: { label: string; person: Person; roles: RoleAssignment[] }[] = [
   { label: 'Requestor with a hiring action (Sam Delgado)', person: { name: 'Sam Delgado', email: 'sam.delgado@example.gov' }, roles: [] },
   { label: 'Viewer, all areas (awareness)', person: { name: 'Avery Lane', email: 'avery.lane@example.gov' }, roles: [{ role: 'Viewer', areaId: null, allAreas: true }] },
   { label: 'GW11+ approver, Great Basin only', person: { name: 'Gale Moreno', email: 'gale.moreno@example.gov' }, roles: [{ role: 'GW11+ approver', areaId: 'area-gb', allAreas: false }] },
+  { label: 'Data administrator, Great Basin only', person: { name: 'Dee Alvarez', email: 'dee.alvarez@example.gov' }, roles: [{ role: 'Data administrator', areaId: 'area-gb', allAreas: false }] },
   { label: 'Employee, no role', person: { name: 'Taylor Brooks', email: 'taylor.brooks@example.gov' }, roles: [] },
 ]
 
@@ -197,7 +200,7 @@ export default function App() {
       <header className="top">
         <div className="brand">Workforce Planner</div>
         <nav className="tabs" aria-label="Sections">
-          {TABS.filter((t) => (t.id !== 'roles' && t.id !== 'roster' && t.id !== 'areas') || (t.id === 'areas' ? access.isDAAll : access.isDA)).map((t) => (
+          {TABS.filter((t) => (t.id !== 'roles' && t.id !== 'roster' && t.id !== 'areas' && t.id !== 'units') || (t.id === 'areas' ? access.isDAAll : access.isDA)).map((t) => (
             <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
           ))}
         </nav>
@@ -252,6 +255,7 @@ export default function App() {
           {tab === 'pmc' && <Pmc {...ctx} />}
           {tab === 'inc' && <Incumbents {...ctx} prefill={incPrefill} onPrefillUsed={() => setIncPrefill(null)} />}
           {tab === 'roles' && access.isDA && <Roles {...ctx} />}
+          {tab === 'units' && access.isDA && <Units {...ctx} />}
           {tab === 'areas' && access.isDAAll && <Areas {...ctx} />}
           {tab === 'roster' && access.isDA && <RosterImport {...ctx} />}
         </section>

@@ -276,3 +276,8 @@ An occupied position always shows funding Approved, since that money is already 
 - People with no role at all can look at any area, since anyone may raise a request.
 - This is enforced in the app, not in Dataverse. All geographic areas share the same tables because there is no sensitive data.
 - Run `add-columns.txt` once to add the Viewer option to the Role choice.
+
+## Roles and imports by area
+
+- A data administrator for one area assigns roles only in that area, imports only that area's roster, and manages only that area's units (the **Units** tab: add a unit, rename it or change its code).
+- A data administrator for all areas assigns roles in any area or for all areas, and must choose which area a roster import is for before the import starts.

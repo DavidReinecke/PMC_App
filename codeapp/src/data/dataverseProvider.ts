@@ -337,6 +337,8 @@ const mapUnit = (r: Row): Unit => ({ id: r.wfp_unitid, name: str(r.wfp_name), co
     listUnits: units,
     async updateUnit(id, patch) {
       const row: Row = {}
+      if (has(patch, 'name')) row.wfp_name = patch.name
+      if (has(patch, 'code')) row.wfp_unitcode = patch.code
       if (has(patch, 'rosterOrgCodes')) row.wfp_rosterorgcodes = (patch.rosterOrgCodes ?? []).join(' ')
       const back = await change(S.unit, id, row)
       unitCache.clear()

@@ -1,6 +1,7 @@
 import { positionIdMaker } from './positionIds'
 import { orgLabel } from './orgCodes'
-import type { EmploymentType, PayPlan, Position, Unit } from './types'
+import type { EmploymentType, PayPlan, Position, RoleAssignment, Unit } from './types'
+import { roleAppliesIn } from './access'
 import { invalidSupervisors, need, normId, today, type Actor } from './services'
 import type { DataProvider } from './provider'
 import { UNASSIGNED, reportPatch } from './reporting'
@@ -150,8 +151,8 @@ const patchFor = (person: RosterPerson): Partial<Position> => ({
   ...(person.orgCode ? { orgCode: person.orgCode } : {}),
 })
 
-export async function applyRosterImport(p: DataProvider, areaId: string, d: ImportDecisions, positions: Position[], units: Unit[], actor: Actor, roles: { role: string }[]): Promise<ImportResult> {
-  need(roles.some((r) => r.role === 'Data administrator'), 'Only a data administrator can import the roster.')
+export async function applyRosterImport(p: DataProvider, areaId: string, d: ImportDecisions, positions: Position[], units: Unit[], actor: Actor, roles: RoleAssignment[]): Promise<ImportResult> {
+  need(roles.some((r) => r.role === 'Data administrator' && roleAppliesIn(r, areaId)), 'Only a data administrator for this area can import its roster.')
   const res: ImportResult = { updated: 0, idsSet: 0, vacated: 0, added: 0, filled: 0, unitsRemembered: 0 }
   // Check everything before writing anything
   const claim = new Set<string>()
