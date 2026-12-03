@@ -132,7 +132,8 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
       status: POSSTATUS.toLabel(r.wfp_status) ?? 'Vacant',
       incumbent: str(r.wfp_incumbent), incumbentEmail: str(r.wfp_incumbentemail).toLowerCase(), previousIncumbent: str(r.wfp_previousincumbent),
       supervisorId: r._wfp_supervisor_value ? str(r._wfp_supervisor_value) : null, isTop: !!r.wfp_istop, removed: !!r.wfp_removed, orgCode: str(r.wfp_orgcode) || undefined,
-      fundingStatus: FUNDING.toLabel(r.wfp_fundingstatus) ?? 'Approved',
+      // An occupied position is already being paid for, so its funding always reads Approved
+      fundingStatus: POSSTATUS.toLabel(r.wfp_status) === 'Filled' ? 'Approved' : (FUNDING.toLabel(r.wfp_fundingstatus) ?? 'Approved'),
       vacantSince: date(r.wfp_vacantsince),
       prepPercent: r.wfp_preppercent ?? null, premiumOverride: r.wfp_premiumoverride ?? null,
       employeeId: str(r.wfp_employeecommonid).trim(), customTitle: str(r.wfp_customtitle).trim(), currentGrade: str(r.wfp_currentgrade).trim(),

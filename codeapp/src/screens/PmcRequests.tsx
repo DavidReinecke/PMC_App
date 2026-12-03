@@ -8,6 +8,7 @@ import { Field, Modal, PriorityTag, Stat, Tag, daysSince, fmtDate, useAction, us
 
 const STATUS_LABEL: Record<string, string> = { Cleared: 'Approved' }
 const STATUS_TONE = { Submitted: 'info', Cleared: 'ok', Returned: 'warn', Withdrawn: 'mute' } as const
+const NOT_YET = 'Funding not approved yet'
 const blank: RequestDraft = { type: 'Advertise vacancy', positionId: null, unitId: null, proposedTitle: '', reportsToId: null, priority: 'Medium', payPlan: 'GS', grade: 11, employmentType: 'Full time', justification: '', fundingSource: '', personName: '', personEmail: '' }
 
 export default function PmcRequests(c: Ctx) {
@@ -78,7 +79,7 @@ function WhatHappens({ r }: { r: PositionRequest }) {
   if (r.status !== 'Submitted' && r.status !== 'Cleared') return null
   const text =
     r.type === 'Add position'
-      ? 'Adds the position to the Table of Organization in the chosen unit as a vacant position, reporting to the position the requestor named, with funding status Pending. Opens a hiring action at Cleared to advertise on Vacancies & Hiring. The requestor is emailed to submit the request in HRSD.'
+      ? 'Adds the position to the Table of Organization in the chosen unit as a vacant position, reporting to the position the requestor named, with funding status Pending. Nothing is advertised. When it is ready to fill, the requestor submits a separate Advertise vacancy request.'
       : r.type === 'Advertise vacancy'
         ? 'Opens a hiring action at Cleared to advertise on Vacancies & Hiring. The requestor is emailed to submit the request in HRSD.'
         : `Opens a hiring action for ${r.personName || 'the person'} at Selection approved, under Onboarding on Vacancies & Hiring, so HR can track the paperwork and entry on duty date. The requestor is emailed to submit the request in HRSD.`
@@ -208,10 +209,11 @@ function RequestForm({ c, init, existing, onClose, onDone }: { c: Ctx; init: Req
         {!isPerson && <Field label="Hiring priority"><select value={d.priority} onChange={(e) => set('priority', e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>}
         {d.type === 'Add position' && (
         <Field label="Funding source (Preparedness and Fuels, must total 100%)" wide>
-          <div className="row">
+          <label className="inl"><input type="checkbox" checked={d.fundingSource === NOT_YET} onChange={(e) => { setFundErr(''); if (e.target.checked) { setPrep(null); setD((x) => ({ ...x, fundingSource: NOT_YET })) } else setPrepPct(null) }} /> Funding is not approved yet (the position is still added)</label>
+          {d.fundingSource !== NOT_YET && <div className="row">
             <label className="inl">Preparedness % <input type="number" min={0} max={100} step={1} value={prep ?? ''} onChange={(e) => setPrepPct(pct(e.target.value))} /></label>
             <label className="inl">Fuels % <input type="number" min={0} max={100} step={1} value={prep === null ? '' : 100 - prep} onChange={(e) => { const f = pct(e.target.value); setPrepPct(f === null ? null : 100 - f) }} /></label>
-          </div>
+          </div>}
         </Field>
         )}
         <Field label="Justification memo" wide><textarea rows={4} value={d.justification} onChange={(e) => set('justification', e.target.value)} /></Field>
@@ -219,7 +221,7 @@ function RequestForm({ c, init, existing, onClose, onDone }: { c: Ctx; init: Req
       {fundErr && <div className="err">{fundErr}</div>}
       {a.err && <div className="err">{a.err}</div>}
       <div className="row">
-        <button className="btn pri" disabled={a.busy} onClick={async () => { if (d.type === 'Add position' && prep === null) { setFundErr('Enter the Preparedness and Fuels percentages. They must total 100%.'); return } if (await a.run(() => submitRequest(c.provider, c.areaId, d, { name: c.user.name, email: c.user.email }, existing))) onDone(existing ? 'Request resubmitted.' : 'Request submitted to the PMC.') }}>{existing ? 'Resubmit' : 'Submit'}</button>
+        <button className="btn pri" disabled={a.busy} onClick={async () => { if (d.type === 'Add position' && prep === null && d.fundingSource !== NOT_YET) { setFundErr('Enter the Preparedness and Fuels percentages. They must total 100%.'); return } if (await a.run(() => submitRequest(c.provider, c.areaId, d, { name: c.user.name, email: c.user.email }, existing))) onDone(existing ? 'Request resubmitted.' : 'Request submitted to the PMC.') }}>{existing ? 'Resubmit' : 'Submit'}</button>
         <button className="btn" onClick={onClose}>Cancel</button>
       </div>
     </Modal>

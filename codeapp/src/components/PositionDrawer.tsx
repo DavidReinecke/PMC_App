@@ -19,13 +19,15 @@ interface Props {
   onSetCustomTitle?: (p: Position, title: string) => Promise<void>
   onSetOrgCode?: (p: Position, code: string) => Promise<void>
   onRequestUpdate?: (p: Position) => void
+  /** Budget and data administrators, vacant positions. An occupied position is always Approved. */
+  onSetFunding?: (p: Position, v: Position['fundingStatus']) => Promise<void>
   /** Data administrators only, vacant positions. Throws with the reason when the position cannot be removed. */
   onRemove?: (p: Position) => Promise<void>
 }
 
 const daysSince = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 86400000)) : 0)
 
-export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle, onSetOrgCode, onRequestUpdate, onRemove }: Props) {
+export default function PositionDrawer({ position: p, all, access, onSelect, onClose, onSetIncumbent, onSetSupervisor, onSetCustomTitle, onSetOrgCode, onRequestUpdate, onSetFunding, onRemove }: Props) {
   const vac = p.status === 'Vacant'
   const reports = all.filter((x) => x.supervisorId === p.id).sort((a, b) => a.positionId.localeCompare(b.positionId))
   const sibs = p.supervisorId ? all.filter((x) => x.supervisorId === p.supervisorId).sort((a, b) => a.positionId.localeCompare(b.positionId)) : [p]
@@ -121,7 +123,9 @@ export default function PositionDrawer({ position: p, all, access, onSelect, onC
             <div><dt>Pay plan and grade</dt><dd>{p.payPlan}-{p.grade}</dd></div>
             {p.series && <div><dt>Series</dt><dd>{p.series}</dd></div>}
             <div><dt>Employment type</dt><dd>{p.employmentType}</dd></div>
-            <div><dt>Funding</dt><dd>{p.fundingStatus}</dd></div>
+            <div><dt>Funding</dt><dd>{vac && onSetFunding
+              ? <select value={p.fundingStatus} onChange={async (e) => { setErr(''); try { await onSetFunding(p, e.target.value as Position['fundingStatus']) } catch (x) { setErr(x instanceof Error ? x.message : String(x)) } }}>{['Approved', 'Pending', 'Not approved'].map((f) => <option key={f}>{f}</option>)}</select>
+              : p.fundingStatus}</dd></div>
             <div><dt>Reports to</dt><dd>{boss ? `${boss.positionId} · ${displayTitle(boss)}` : unassigned ? <span className="noid">Unassigned</span> : 'None (top position)'}
               {canEditSup && !editingSup && <> <button className="btn" onClick={() => { setErr(''); setSupId(reportState(p)); setEditingSup(true) }}>Change</button></>}</dd></div>
           </dl>

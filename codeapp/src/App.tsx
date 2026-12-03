@@ -18,7 +18,7 @@ import Incumbents from './screens/Incumbents'
 import Vacancies from './screens/Vacancies'
 import Labor from './screens/Labor'
 import Roles from './screens/Roles'
-import { applyIncumbent, removePosition, setCustomTitle, setOrgCode, setSupervisor } from './data/services'
+import { applyIncumbent, removePosition, setFunding, setCustomTitle, setOrgCode, setSupervisor } from './data/services'
 import type { Ctx } from './ui/kit'
 
 type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roster' | 'roles'
@@ -145,6 +145,12 @@ export default function App() {
     notify(code ? `${p.positionId} is now in org ${code}.` : `${p.positionId} has no org code.`)
   }
 
+  async function changeFunding(p: Position, v: Position['fundingStatus']) {
+    await setFunding(provider, p, v)
+    await load()
+    notify(`Funding for ${p.positionId}: ${v}.`)
+  }
+
   async function dropPosition(p: Position) {
     await removePosition(provider, p, positions, roles)
     setSelectedId(null)
@@ -232,7 +238,7 @@ export default function App() {
           {tab === 'roster' && access.isDA && <RosterImport {...ctx} />}
         </section>
         {showDrawer && selected && (
-          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetOrgCode={changeOrgCode} onRequestUpdate={access.canRequest ? (p) => { setIncPrefill(p.id); setSelectedId(null); setTab('inc') } : undefined} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} onRemove={dropPosition} />
+          <PositionDrawer position={selected} all={positions} access={access} onSelect={setSelectedId} onClose={() => setSelectedId(null)} onSetIncumbent={setIncumbent} onSetFunding={access.canFund ? changeFunding : undefined} onSetOrgCode={changeOrgCode} onRequestUpdate={access.canRequest ? (p) => { setIncPrefill(p.id); setSelectedId(null); setTab('inc') } : undefined} onSetSupervisor={changeSupervisor} onSetCustomTitle={changeTitle} onRemove={dropPosition} />
         )}
       </main>
       <LoadingOverlay />

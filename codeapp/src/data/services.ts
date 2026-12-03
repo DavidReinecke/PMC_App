@@ -42,7 +42,7 @@ export async function applyIncumbent(p: DataProvider, pos: Position, who: { name
     }
   }
   const patch: Partial<Position> = who
-    ? { incumbent: who.name, incumbentEmail: who.email.toLowerCase(), status: 'Filled', previousIncumbent: '', vacantSince: null, employeeId, currentGrade: '' }
+    ? { incumbent: who.name, incumbentEmail: who.email.toLowerCase(), status: 'Filled', fundingStatus: 'Approved', previousIncumbent: '', vacantSince: null, employeeId, currentGrade: '' }
     : { previousIncumbent: pos.incumbent, incumbent: '', incumbentEmail: '', status: 'Vacant', vacantSince: today(), employeeId: '', currentGrade: '' }
   const updated = await p.updatePosition(pos.id, patch)
   await log(p, pos.areaId, 'Incumbent change', who ? `${pos.positionId} filled by ${who.name}` : `${pos.positionId} vacated (${pos.incumbent})`, actor.name)
@@ -140,7 +140,8 @@ export function validateRequest(d: RequestDraft) {
   }
   need(d.justification.trim(), 'Enter a justification.')
   // Only a new position needs a funding source. An existing position's funding is already set.
-  if (d.type === 'Add position') need(d.fundingSource.trim(), 'Enter a funding source.')
+  // A new position can also say funding is not approved yet.
+  if (d.type === 'Add position') need(d.fundingSource.trim(), 'Enter a funding source, or say funding is not approved yet.')
 }
 export async function submitRequest(p: DataProvider, areaId: string, d: RequestDraft, actor: Actor, existing?: PositionRequest) {
   validateRequest(d)
@@ -185,6 +186,7 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
     // Make sure it really is there before the request is marked approved
     need((await p.listPositions(r.areaId)).some((x) => x.id === created.id), `The new position ${created.positionId} was saved but could not be found again. Check the Position table, and do not approve the request twice.`)
   }
+  if (r.type === 'Add position') return p.updateRequest(r.id, { status: 'Cleared', decidedBy: actor.name, decidedOn: today(), pmcComment: addComment(r.pmcComment, comment, actor), positionId })
   need(positionId, 'The request has no position.')
   // A detail or a non-competitive reassignment names the person up front, so nothing is advertised. It still opens a hiring
   // action, already at Selection approved, so HR can track the paperwork and the entry on duty date in Vacancies & Hiring.
@@ -216,7 +218,7 @@ export async function approvalSummary(p: DataProvider, r: PositionRequest): Prom
   const label = pos ? `${pos.positionId} ${pos.title}` : 'the position'
   if (r.type === 'Add position') {
     const boss = pos?.supervisorId ? positions.find((x) => x.id === pos.supervisorId) : undefined
-    return `${r.requestId} approved. ${label} was added to the Table of Organization${pos?.unitName ? ` in ${pos.unitName}` : ''} as a vacant position${boss ? `, reporting to ${boss.positionId} ${boss.title}` : ' with no supervisor yet'}. Its funding status is Pending until funding is set. ${ha ? `Hiring action ${ha.actionId} was opened at ${ha.stage} on Vacancies & Hiring. ` : ''}${r.requestedBy} is emailed to submit the request in HRSD.`
+    return `${r.requestId} approved. ${label} was added to the Table of Organization${pos?.unitName ? ` in ${pos.unitName}` : ''} as a vacant position${boss ? `, reporting to ${boss.positionId} ${boss.title}` : ' with no supervisor yet'}. Its funding status is Pending until funding is set. Nothing is advertised: submit a separate Advertise vacancy request when it is ready to fill.`
   }
   if (PERSON_REQUEST_TYPES.includes(r.type)) return `${r.requestId} approved. ${ha ? `Hiring action ${ha.actionId} was opened for ${r.personName} at ${ha.stage}, under Onboarding on Vacancies & Hiring. ` : ''}${r.requestedBy} is emailed to submit the request in HRSD.`
   return `${r.requestId} approved. ${ha ? `Hiring action ${ha.actionId} for ${label} is at ${ha.stage} on Vacancies & Hiring. ` : ''}${r.requestedBy} is emailed to submit the request in HRSD.`

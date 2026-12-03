@@ -258,3 +258,11 @@ After approving an Add position request the app goes straight to the Table of Or
 ## Position numbers for new positions
 
 A position added by an approved request (or created by a roster import) is numbered `<area code>-<unit code>-<number>`, for example `NR-YR-152`. The area code comes from the Geographic area's Code, the unit code from the unit's Unit code (if a unit has none, it is read from the numbers its positions already use). The number is one more than the highest in that unit, counting removed positions so a number is never reused, and has at least 3 digits. Only if the area or unit code cannot be found does the app fall back to `P-0001` style numbers.
+
+## Adding a position is separate from advertising it
+
+Approving an Add position request only adds a vacant position to the Table of Organization (funding status Pending). It does not open a hiring action. When the position is ready to fill, the requestor submits a separate Advertise vacancy request. The requestor can tick "Funding is not approved yet" on an Add position request instead of entering Preparedness and Fuels percentages, and the position is still added.
+
+## Funding status
+
+An occupied position always shows funding Approved, since that money is already being spent. For a vacant position, Budget and data administrators can change the funding status in the position drawer on the Tables of Organization tab (and on Vacancies & Hiring).
