@@ -32,7 +32,7 @@ function Recruitment(c: Ctx) {
   const dutyOptions = useMemo(() => [...new Set(data.h.map((h) => h.dutyLocation?.trim()).filter(Boolean) as string[])].sort(), [data.h])
   const rows = useMemo(() => data.h.filter((h) => {
     const p = pos(h.positionId)
-    return (scope === 'all' || isMine(h)) && (stage === 'All stages' ? PRE_STAGES.includes(h.stage) : h.stage === stage) && (prio === 'All priorities' || effectivePriority(h) === prio) && (!q || `${h.actionId} ${p?.title} ${p?.customTitle ?? ''} ${p?.unitName} ${h.candidate}`.toLowerCase().includes(q.toLowerCase()))
+    return (scope === 'all' || isMine(h)) && (stage === 'All stages' ? PRE_STAGES.includes(h.stage) : h.stage === stage) && (prio === 'All priorities' || effectivePriority(h) === prio) && (!q || `${h.actionId} ${p?.positionId ?? ""} ${p?.title} ${p?.customTitle ?? ''} ${p?.unitName} ${h.candidate}`.toLowerCase().includes(q.toLowerCase()))
   }).sort((a, b) => (PRIORITY_RANK[effectivePriority(a) ?? 'Low'] - PRIORITY_RANK[effectivePriority(b) ?? 'Low']) || (pos(a.positionId)?.vacantSince ?? '').localeCompare(pos(b.positionId)?.vacantSince ?? '')), [data.h, q, stage, prio, c.positions]) // eslint-disable-line react-hooks/exhaustive-deps
   const sel = data.h.find((h) => h.id === selId) ?? null
   const detailedIn = (positionId: string) => data.d.filter((d) => d.homePositionId === positionId).map((d) => pos(d.detailedToId)?.incumbent).filter(Boolean)
@@ -56,7 +56,7 @@ function Recruitment(c: Ctx) {
           <tbody>
             {rows.map((h) => { const p = pos(h.positionId); const dt = detailedIn(h.positionId); return (
               <tr key={h.id} tabIndex={0} className={selId === h.id ? 'sel' : ''} onClick={() => setSelId(h.id)} onKeyDown={(e) => e.key === 'Enter' && setSelId(h.id)}>
-                <td><PriorityTag approved={h.approvedPriority} requested={h.requestedPriority} /></td><td className="mono">{h.actionId}</td><td>{p ? displayTitle(p) : ''}</td><td>{p?.unitName}</td><td>{p ? `${p.payPlan}-${p.grade}` : ''}</td><td>{requestForAction(h, reqs)?.requestedBy ?? '—'}</td>
+                <td><PriorityTag approved={h.approvedPriority} requested={h.requestedPriority} /></td><td className="mono">{h.actionId}</td><td>{p ? <>{displayTitle(p)}<div className="mute small mono">{p.positionId}</div></> : ''}</td><td>{p?.unitName}</td><td>{p ? `${p.payPlan}-${p.grade}` : ''}</td><td>{requestForAction(h, reqs)?.requestedBy ?? '—'}</td>
                 <td><Tag tone={STAGE_TONE[h.stage]}>{h.stage}</Tag>{returnedStep(h, data.s) ? <> <Tag tone="bad">{isMine(h) ? 'Returned to you' : 'Returned'}</Tag></> : isMine(h) && SELECTION_STAGES.includes(h.stage) && <> <Tag tone="warn">Your selection</Tag></>}</td><td>{h.candidate || '—'}</td>
                 <td>{p?.status === 'Vacant' ? `${daysSince(p.vacantSince)} d` : '—'}</td><td>{p?.status === 'Vacant' ? p.fundingStatus : '—'}</td>
                 <td>{dt.length ? <Tag tone="info">Detailed in: {dt.join(', ')}</Tag> : ''}</td>
@@ -124,7 +124,7 @@ function ActionModal({ c, h, steps, details, dutyOptions, onClose, onChanged }: 
     </div>)
 
   return (
-    <Modal title={`${h.actionId} · ${displayTitle(p)}`} onClose={onClose}>
+    <Modal title={`${h.actionId} · ${p.positionId} · ${displayTitle(p)}`} onClose={onClose}>
       {h.stage === 'Cancelled' ? <p><Tag tone="mute">Cancelled</Tag></p> : <div className="stagebar" aria-label="Where this hiring action is">{FLOW.map((f, i) => <span key={f} className={i === at ? 'cur' : i < at ? 'done' : ''}>{i < at ? '✓ ' : ''}{f}</span>)}</div>}
       <dl className="grid">
         <div><dt>Position</dt><dd>{p.positionId} · {p.unitName}</dd></div>
@@ -304,7 +304,7 @@ function Onboarding(c: Ctx) {
   const rows = useMemo(() => data.h.filter((h) => {
     const p = pos(h.positionId)
     return POST_STAGES.includes(h.stage) && isOnboardingDone(h) === hist && (scope === 'all' || isMine(h)) && (stage === 'All stages' || h.stage === stage) &&
-      (!q || `${h.actionId} ${p?.title} ${p?.customTitle ?? ''} ${p?.unitName} ${h.candidate} ${h.dutyLocation ?? ''}`.toLowerCase().includes(q.toLowerCase()))
+      (!q || `${h.actionId} ${p?.positionId ?? ""} ${p?.title} ${p?.customTitle ?? ''} ${p?.unitName} ${h.candidate} ${h.dutyLocation ?? ''}`.toLowerCase().includes(q.toLowerCase()))
   }).sort((a, b) => (a.entryOnDuty ?? '9999').localeCompare(b.entryOnDuty ?? '9999') || a.actionId.localeCompare(b.actionId)), [data.h, q, stage, scope, hist, c.positions, reqs]) // eslint-disable-line react-hooks/exhaustive-deps
   const sel = data.h.find((h) => h.id === selId) ?? null
   const needDate = data.h.filter((h) => (h.stage === 'Selection approved' || h.stage === 'Final offer letter sent' || h.stage === 'Offer accepted') && !h.entryOnDuty).length
@@ -332,7 +332,7 @@ function Onboarding(c: Ctx) {
           <tbody>
             {rows.map((h) => { const p = pos(h.positionId); const onb = isOnboarded(h, p); return (
               <tr key={h.id} tabIndex={0} className={selId === h.id ? 'sel' : ''} onClick={() => setSelId(h.id)} onKeyDown={(e) => e.key === 'Enter' && setSelId(h.id)}>
-                <td className="mono">{h.actionId}</td><td>{p ? displayTitle(p) : ''}</td><td>{p?.unitName}</td><td>{p ? `${p.payPlan}-${p.grade}` : ''}</td>
+                <td className="mono">{h.actionId}</td><td>{p ? <>{displayTitle(p)}<div className="mute small mono">{p.positionId}</div></> : ''}</td><td>{p?.unitName}</td><td>{p ? `${p.payPlan}-${p.grade}` : ''}</td>
                 <td>{requestForAction(h, reqs)?.requestedBy ?? '—'}</td>
                 <td>{h.candidate}<div className="mute small">{h.proposedGrade}</div></td><td>{h.dutyLocation || '—'}</td>
                 <td><Tag tone={STAGE_TONE[h.stage]}>{h.stage}</Tag>{onb && <> <Tag tone="ok">On duty</Tag></>}{(() => { const t = requestForAction(h, reqs)?.type; return t && PERSON_REQUEST_TYPES.includes(t) ? <div className="mute small">{t}</div> : null })()}</td>
