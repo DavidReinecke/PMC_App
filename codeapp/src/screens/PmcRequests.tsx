@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { PERSON_REQUEST_TYPES, PRIORITIES, type PayPlan, type EmploymentType, type Priority, type PositionRequest, type RequestType } from '@/data/types'
 import { approvesGrade, approverRoleFor } from '@/data/access'
-import { clearRequest, commentRequest, isRequestOwner, reassignRequest, returnRequest, setBackup, submitRequest, withdrawRequest, type RequestDraft } from '@/data/services'
+import { approvalSummary, clearRequest, commentRequest, isRequestOwner, reassignRequest, returnRequest, setBackup, submitRequest, withdrawRequest, type RequestDraft } from '@/data/services'
 import PersonPicker, { type PersonOpt } from '@/components/PersonPicker'
 import SupervisorPicker, { positionLabel } from '@/components/SupervisorPicker'
 import { Field, Modal, PriorityTag, Stat, Tag, daysSince, fmtDate, useAction, useLoad, type Ctx } from '@/ui/kit'
@@ -73,6 +73,18 @@ export default function PmcRequests(c: Ctx) {
   )
 }
 
+/** Says in plain words what approving does, and what it did once approved. */
+function WhatHappens({ r }: { r: PositionRequest }) {
+  if (r.status !== 'Submitted' && r.status !== 'Cleared') return null
+  const text =
+    r.type === 'Add position'
+      ? 'Adds the position to the Table of Organization in the chosen unit as a vacant position, reporting to the position the requestor named, with funding status Pending. Opens a hiring action at Cleared to advertise on Vacancies & Hiring. The requestor is emailed to submit the request in HRSD.'
+      : r.type === 'Advertise vacancy'
+        ? 'Opens a hiring action at Cleared to advertise on Vacancies & Hiring. The requestor is emailed to submit the request in HRSD.'
+        : `Opens a hiring action for ${r.personName || 'the person'} at Selection approved, under Onboarding on Vacancies & Hiring, so HR can track the paperwork and entry on duty date. The requestor is emailed to submit the request in HRSD.`
+  return <p className="mute small"><b>{r.status === 'Cleared' ? 'What approval did:' : 'What approving does:'}</b> {text}</p>
+}
+
 function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: PositionRequest; mine: boolean; posName: (id: string | null) => string; onClose: () => void; onDone: (m: string) => void; onEdit: () => void }) {
   const [comment, setComment] = useState('')
   const [approved, setApproved] = useState<Priority>(r.priority)
@@ -96,6 +108,7 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
         <div><dt>Requested by</dt><dd>{r.requestedBy}<div className="mute small">{r.requestedByEmail}</div></dd></div>
         <div><dt>{r.type === 'Add position' ? 'Proposed title' : 'Position'}</dt><dd>{r.type === 'Add position' ? r.proposedTitle : posName(r.positionId)}</dd></div>
         {r.type === 'Add position' && <div><dt>Unit</dt><dd>{c.units.find((u) => u.id === r.unitId)?.name ?? '—'}</dd></div>}
+        {r.type === 'Add position' && r.status === 'Cleared' && r.positionId && <div><dt>Position created</dt><dd>{posName(r.positionId)}</dd></div>}
         {r.type === 'Add position' && <div><dt>Will report to</dt><dd>{r.reportsToId ? posName(r.reportsToId) : <span className="noid">not given</span>}</dd></div>}
         {PERSON_REQUEST_TYPES.includes(r.type) && <div><dt>{r.type === 'Fill with detailer' ? 'Detailer' : 'Person to reassign'}</dt><dd>{r.personName}<div className="mute small">{r.personEmail}</div></dd></div>}
         {!PERSON_REQUEST_TYPES.includes(r.type) && <div><dt>Requested priority</dt><dd><PriorityTag approved={null} requested={r.priority} plain /></dd></div>}
@@ -132,13 +145,14 @@ function Detail({ c, r, mine, posName, onClose, onDone, onEdit }: { c: Ctx; r: P
           {open && <p className="mute small">Only the {need} can approve or return a grade {r.grade} request.</p>}
         </>
       )}
+      <WhatHappens r={r} />
       {open && canDecide && (
         <>
           {!PERSON_REQUEST_TYPES.includes(r.type) && <Field label="Approved priority (used when you approve)"><select value={approved} onChange={(e) => setApproved(e.target.value as Priority)}>{PRIORITIES.map((x) => <option key={x}>{x}</option>)}</select></Field>}
           <Field label="Comment (required to return)" wide><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           {a.err && <div className="err">{a.err}</div>}
           <div className="row">
-            <button className="btn pri" disabled={a.busy} onClick={async () => { if (await a.run(() => clearRequest(c.provider, r, comment, approved, actor, c.roles))) onDone(PERSON_REQUEST_TYPES.includes(r.type) ? `${r.requestId} approved.` : `${r.requestId} approved. A hiring action was opened.`) }}>Approve</button>
+            <button className="btn pri" disabled={a.busy} onClick={async () => { let msg = ''; if (await a.run(async () => { const res = await clearRequest(c.provider, r, comment, approved, actor, c.roles); msg = await approvalSummary(c.provider, res) })) onDone(msg || `${r.requestId} approved.`) }}>Approve</button>
             <button className="btn" disabled={a.busy || !comment.trim()} title="Enter a comment to add it without deciding" onClick={async () => { if (await a.run(() => commentRequest(c.provider, r, comment, actor))) onDone(`Comment added to ${r.requestId}.`) }}>Comment only</button>
             <button className="btn" disabled={a.busy} onClick={async () => { if (await a.run(() => returnRequest(c.provider, r, comment, actor, c.roles))) onDone(`${r.requestId} returned to ${r.requestedBy}.`) }}>Return</button>
           </div>

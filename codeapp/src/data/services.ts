@@ -203,6 +203,20 @@ export async function clearRequest(p: DataProvider, r: PositionRequest, comment:
   if (existing) await p.updateHiringAction(existing.id, { requestedPriority: r.priority, approvedPriority: approved, priorityBy: actor.name })
   return p.updateRequest(r.id, { status: 'Cleared', decidedBy: actor.name, decidedOn: today(), pmcComment: addComment(r.pmcComment, comment, actor), positionId })
 }
+/** Plain-words account of what approving a request did, shown to the approver and used on the request. */
+export async function approvalSummary(p: DataProvider, r: PositionRequest): Promise<string> {
+  const [positions, actions] = await Promise.all([p.listPositions(r.areaId), p.listHiringActions(r.areaId)])
+  const pos = positions.find((x) => x.id === r.positionId)
+  const ha = actions.filter((h) => h.positionId === r.positionId).sort((a, b) => b.actionId.localeCompare(a.actionId))[0]
+  const label = pos ? `${pos.positionId} ${pos.title}` : 'the position'
+  if (r.type === 'Add position') {
+    const boss = pos?.supervisorId ? positions.find((x) => x.id === pos.supervisorId) : undefined
+    return `${r.requestId} approved. ${label} was added to the Table of Organization${pos?.unitName ? ` in ${pos.unitName}` : ''} as a vacant position${boss ? `, reporting to ${boss.positionId} ${boss.title}` : ' with no supervisor yet'}. Its funding status is Pending until funding is set. ${ha ? `Hiring action ${ha.actionId} was opened at ${ha.stage} on Vacancies & Hiring. ` : ''}${r.requestedBy} is emailed to submit the request in HRSD.`
+  }
+  if (PERSON_REQUEST_TYPES.includes(r.type)) return `${r.requestId} approved. ${ha ? `Hiring action ${ha.actionId} was opened for ${r.personName} at ${ha.stage}, under Onboarding on Vacancies & Hiring. ` : ''}${r.requestedBy} is emailed to submit the request in HRSD.`
+  return `${r.requestId} approved. ${ha ? `Hiring action ${ha.actionId} for ${label} is at ${ha.stage} on Vacancies & Hiring. ` : ''}${r.requestedBy} is emailed to submit the request in HRSD.`
+}
+
 export function returnRequest(p: DataProvider, r: PositionRequest, comment: string, actor: Actor, roles: { role: RoleName }[]) {
   need(r.status === 'Submitted', 'This request was already decided.')
   needApprover(r, roles)

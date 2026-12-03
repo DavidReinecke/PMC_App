@@ -245,3 +245,10 @@ Incentives are entered with the selection and shown to approvers on the Approval
 - When HR enters the person on duty, the sign-in email is filled in from the request.
 - **Acting as a role shows only that role's actions.** Requestor actions (new request, edit, withdraw, backup, reassign, moving your own hiring action, requesting an incumbent change) are available only when acting as **Requestor**. Acting as an approver, PMC member, Budget or HR shows only that role's actions. Data administrators keep every action.
 
+## What happens when a new position is approved
+Approving an **Add position** request does three things at once, and the app now says so:
+1. The position is added to the Table of Organization (and org chart) in the unit the requestor chose, as **Vacant**, reporting to the position they named, with funding status **Pending**.
+2. A hiring action is opened for it at **Cleared to advertise** on Vacancies & Hiring.
+3. The requestor is emailed (flow 4) that it was approved and to submit the request in HRSD.
+The approver sees this summary after approving, the request details say what approving does before the decision, and an approved request shows the position it created.
+
