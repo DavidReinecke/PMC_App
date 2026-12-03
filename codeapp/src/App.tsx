@@ -8,7 +8,7 @@ import { UNASSIGNED } from './data/reporting'
 import LoadingOverlay from './components/LoadingOverlay'
 import { computeAccess, roleAppliesIn, visibleAreaIds } from './data/access'
 import { getHostUser } from './host'
-import { ENABLED_AREAS, isEnabledArea, rosterPrefix } from './config'
+import { rosterPrefix } from './config'
 import OrgChart from './components/OrgChart'
 import PositionDrawer from './components/PositionDrawer'
 import TableOfOrg from './screens/TableOfOrg'
@@ -18,10 +18,11 @@ import Incumbents from './screens/Incumbents'
 import Vacancies from './screens/Vacancies'
 import Labor from './screens/Labor'
 import Roles from './screens/Roles'
+import Areas from './screens/Areas'
 import { applyIncumbent, removePosition, setFunding, setCustomTitle, setOrgCode, setSupervisor } from './data/services'
 import type { Ctx } from './ui/kit'
 
-type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roster' | 'roles'
+type Tab = 'chart' | 'toe' | 'vac' | 'labor' | 'pmc' | 'inc' | 'roster' | 'roles' | 'areas'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'chart', label: 'Org Chart' },
   { id: 'toe', label: 'Tables of Organization' },
@@ -31,6 +32,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'inc', label: 'Incumbents' },
   { id: 'roster', label: 'Roster Import' },
   { id: 'roles', label: 'Role Assignments' },
+  { id: 'areas', label: 'Areas' },
 ]
 
 // "Preview as" choices, shown only with sample data so every role's view can be tried
@@ -112,13 +114,15 @@ export default function App() {
         }
         if (!live) return
         // Only the areas listed in config.ts. If none match, show them all and say so, rather than an empty app.
-        const shown = provider.kind === 'dataverse' ? a.filter(isEnabledArea) : a
-        if (a.length && !shown.length) setLoadError(`No geographic area matches ${ENABLED_AREAS.join(', ')} (see src/config.ts). Showing all areas.`)
-        setAreas(shown.length ? shown : a); setRoles(roles); setSetupMode(setup); setAreaId((cur) => cur || homeArea(roles, shown.length ? shown : a))
+        // Areas a data administrator for all areas has turned off are left out
+        const shown = a.filter((x) => x.enabled !== false)
+        setAreas(shown); setRoles(roles); setSetupMode(setup); setAreaId((cur) => cur || homeArea(roles, shown))
       } catch (e) { if (live) setLoadError(String((e as Error)?.message ?? e)) }
     })()
     return () => { live = false }
   }, [provider, ready, blocked, user.email])
+
+  const reloadAreas = useCallback(async () => { setAreas((await provider.listAreas()).filter((x) => x.enabled !== false)) }, [provider])
 
   const load = useCallback(async () => {
     if (!areaId) return
@@ -185,7 +189,7 @@ export default function App() {
   }
 
   const notify = useCallback((m: string) => { setNotice(m); setTimeout(() => setNotice(''), 5000) }, [])
-  const ctx: Ctx = { provider, areaId, user, access, roles, positions, units, reload: load, notify, openPosition: (id) => { setTab('toe'); setSelectedId(id) } }
+  const ctx: Ctx = { areas, reloadAreas, provider, areaId, user, access, roles, positions, units, reload: load, notify, openPosition: (id) => { setTab('toe'); setSelectedId(id) } }
   const showDrawer = (tab === 'chart' || tab === 'toe') && selected
 
   return (
@@ -193,7 +197,7 @@ export default function App() {
       <header className="top">
         <div className="brand">Workforce Planner</div>
         <nav className="tabs" aria-label="Sections">
-          {TABS.filter((t) => (t.id !== 'roles' && t.id !== 'roster') || access.isDA).map((t) => (
+          {TABS.filter((t) => (t.id !== 'roles' && t.id !== 'roster' && t.id !== 'areas') || (t.id === 'areas' ? access.isDAAll : access.isDA)).map((t) => (
             <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
           ))}
         </nav>
@@ -248,6 +252,7 @@ export default function App() {
           {tab === 'pmc' && <Pmc {...ctx} />}
           {tab === 'inc' && <Incumbents {...ctx} prefill={incPrefill} onPrefillUsed={() => setIncPrefill(null)} />}
           {tab === 'roles' && access.isDA && <Roles {...ctx} />}
+          {tab === 'areas' && access.isDAAll && <Areas {...ctx} />}
           {tab === 'roster' && access.isDA && <RosterImport {...ctx} />}
         </section>
         {showDrawer && selected && (

@@ -51,7 +51,7 @@ interface Svc {
   delete(id: string): Promise<{ success: boolean; error?: unknown }>
 }
 
-const NEW_COLUMN = /wfp_(orgcode|employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives|customtitle|reportstoposition|hiringnotes|removed|personname|personemail)/i
+const NEW_COLUMN = /wfp_(orgcode|employeecommonid|currentgrade|rosterorgcodes|backupname|backupemail|istop|dutylocation|incentives|customtitle|reportstoposition|hiringnotes|removed|personname|personemail|enabled)/i
 function fail(what: string, error: unknown): never {
   const msg = error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error ?? 'unknown error')
   const hint = NEW_COLUMN.test(msg) ? ' A new Dataverse column is missing. Add it as described in docs/CodeApp.md, then try again.' : ''
@@ -112,7 +112,8 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
 
   // ---- units, with a small cache so positions can show a unit name
   const unitCache = new Map<string, Unit[]>()
-  const mapUnit = (r: Row): Unit => ({ id: r.wfp_unitid, name: str(r.wfp_name), code: str(r.wfp_unitcode).trim().toUpperCase() || undefined, areaId: area(r), rosterOrgCodes: str(r.wfp_rosterorgcodes).split(/[\s,;]+/).filter(Boolean) })
+  const mapArea = (r: Row): Area => ({ id: r.wfp_geographicareaid, name: str(r.wfp_name), code: str(r.wfp_code), enabled: r.wfp_enabled === undefined || r.wfp_enabled === null ? true : !!r.wfp_enabled })
+const mapUnit = (r: Row): Unit => ({ id: r.wfp_unitid, name: str(r.wfp_name), code: str(r.wfp_unitcode).trim().toUpperCase() || undefined, areaId: area(r), rosterOrgCodes: str(r.wfp_rosterorgcodes).split(/[\s,;]+/).filter(Boolean) })
   async function units(areaId: string) {
     if (!unitCache.has(areaId)) unitCache.set(areaId, (await all(S.unit, inArea(areaId), ['wfp_name asc'])).map(mapUnit))
     return unitCache.get(areaId)!
@@ -318,7 +319,21 @@ export async function createDataverseProvider(me: Person): Promise<DataProvider 
       return rows.map<RoleAssignment>((r) => ({ role: r.role, areaId: r.areaId, allAreas: r.allAreas }))
     },
 
-    async listAreas() { return (await all(S.area, undefined, ['wfp_name asc'])).map((r): Area => ({ id: r.wfp_geographicareaid, name: str(r.wfp_name), code: str(r.wfp_code) })) },
+    async listAreas() { return (await all(S.area, undefined, ['wfp_name asc'])).map(mapArea) },
+    // wfp_enabled is only written when an area is turned off or on, so adding an area works before that column exists
+    async createArea(a) { return mapArea(await make(S.area, 'wfp_geographicareaid', { wfp_name: a.name, wfp_code: a.code })) },
+    async updateArea(id, patch) {
+      const row: Row = {}
+      if (has(patch, 'name')) row.wfp_name = patch.name
+      if (has(patch, 'code')) row.wfp_code = patch.code
+      if (has(patch, 'enabled')) row.wfp_enabled = patch.enabled
+      return mapArea(await change(S.area, id, row))
+    },
+    async createUnit(u) {
+      const back = await make(S.unit, 'wfp_unitid', { wfp_name: u.name, wfp_unitcode: u.code, 'wfp_unit_geographicarea@odata.bind': bind('wfp_geographicareas', u.areaId) })
+      unitCache.clear()
+      return mapUnit(back)
+    },
     listUnits: units,
     async updateUnit(id, patch) {
       const row: Row = {}

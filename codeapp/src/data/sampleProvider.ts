@@ -1,5 +1,5 @@
 import type { DataProvider } from './provider'
-import type { Person, Position, RoleAssignment, Unit } from './types'
+import type { Area, Person, Position, RoleAssignment, Unit } from './types'
 import { AREAS, POSITIONS, UNITS } from './sample'
 import { SAMPLE_SPLITS, DETAILS, EVENTS, HIRING, LABOR, PAY_RATES, REQUESTS, ROLE_ROWS, STEPS, UPDATES } from './sampleSeed'
 
@@ -11,6 +11,7 @@ const nid = (p: string) => `${p}-${++seq}`
 // In-memory provider for local development and demos. Changes last until the page reloads.
 export function createSampleProvider(user: Person, roles: RoleAssignment[]): DataProvider {
   const units: Unit[] = copy(UNITS)
+  const areas: Area[] = copy(AREAS)
   // Give about two thirds of the filled positions an Employee Common Id so the sample shows both cases
   const positions: Position[] = copy(POSITIONS).map((p, i) => ({ prepPercent: null, premiumOverride: null, ...p, ...SAMPLE_SPLITS[p.id], ...(p.status === 'Filled' && i % 3 !== 2 ? { employeeId: String(100100 + i) } : {}) }))
   const hiring = copy(HIRING), steps = copy(STEPS), events = copy(EVENTS), details = copy(DETAILS)
@@ -34,7 +35,10 @@ export function createSampleProvider(user: Person, roles: RoleAssignment[]): Dat
     kind: 'sample',
     getCurrentUser: () => delay(user),
     getRoles: () => delay(roles),
-    listAreas: () => delay(AREAS),
+    listAreas: () => delay(copy(areas)),
+    createArea: (a) => create(areas, 'A', { ...a, enabled: true }),
+    updateArea: (id, patch) => update(areas, id, patch),
+    createUnit: (u) => create(units, 'U', u),
     listUnits: (areaId) => delay(copy(units.filter((u) => u.areaId === areaId))),
     updateUnit: (id, patch) => update(units, id, patch),
 

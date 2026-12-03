@@ -9,6 +9,10 @@ export interface Ctx {
   positions: Position[]; units: Unit[]; reload: () => Promise<void>; notify: (msg: string) => void
   /** Go to the Table of Organization with this position open */
   openPosition?: (id: string) => void
+  /** Geographic areas the person may choose from, enabled ones only */
+  areas: import('@/data/types').Area[]
+  /** Reload the list of areas after one is added or changed */
+  reloadAreas: () => Promise<void>
 }
 
 /** Load data for a screen and reload it after a change. */

@@ -14,6 +14,9 @@ export interface DataProvider {
   getRoles(email: string): Promise<RoleAssignment[]>
 
   listAreas(): Promise<Area[]>
+  createArea(a: { name: string; code: string }): Promise<Area>
+  updateArea(id: string, patch: Partial<Area>): Promise<Area>
+  createUnit(u: { name: string; code: string; areaId: string }): Promise<Unit>
   listUnits(areaId: string): Promise<Unit[]>
   updateUnit(id: string, patch: Partial<Unit>): Promise<Unit>
 

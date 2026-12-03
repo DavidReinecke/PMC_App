@@ -4,7 +4,7 @@ export type EmploymentType = 'Full time' | 'Career seasonal' | 'Seasonal'
 export type PositionStatus = 'Filled' | 'Vacant'
 export type FundingStatus = 'Approved' | 'Pending' | 'Not approved'
 
-export interface Area { id: string; name: string; code: string }
+export interface Area { id: string; name: string; code: string; enabled?: boolean }
 export interface Unit { id: string; name: string; areaId: string; code?: string; rosterOrgCodes?: string[] }   // Org codes from the weekly roster that belong to this unit. Needs a new Units column.
 
 export interface Position {

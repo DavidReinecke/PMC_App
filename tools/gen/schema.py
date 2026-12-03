@@ -9,7 +9,8 @@ def ch(*labels):
 TABLES = [
   dict(name='wfp_geographicarea', display='Geographic Area', plural='Geographic Areas', primary=('wfp_name', 'Name', 100),
        desc='One row per geographic area. Everything is scoped to one.',
-       cols=[('wfp_code', 'Code', 'text', 10, 'NR, GB, RM and so on')]),
+       cols=[('wfp_code', 'Code', 'text', 10, 'NR, GB, RM and so on'),
+             ('wfp_enabled', 'Enabled', 'bool', None, 'Yes when the area is available in the app. Empty counts as Yes')]),
   dict(name='wfp_unit', display='Unit', plural='Units', primary=('wfp_name', 'Name', 100),
        desc='The area office and each unit inside a geographic area.',
        cols=[('wfp_unitcode', 'Unit code', 'text', 10, ''),

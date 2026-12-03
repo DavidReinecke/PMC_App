@@ -31,6 +31,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::S
 
 # table, logical name, display name, max length (or 'bool' for a Yes/No column), description
 $Columns = @(
+  @('wfp_geographicarea',  'wfp_enabled',          'Enabled',            'bool', 'Yes when the area is available in the app. Empty counts as Yes'),
   @('wfp_position',        'wfp_employeecommonid', 'Employee Common Id', 20,  'From the weekly roster. Everyone on the Table of Organization has one'),
   @('wfp_position',        'wfp_currentgrade',     'Current grade',      20,  'The incumbent own pay plan and grade from the roster, for example GS-12'),
   @('wfp_unit',            'wfp_rosterorgcodes',   'Roster org codes',   400, 'Org codes from the weekly roster that belong to this unit, separated by spaces'),

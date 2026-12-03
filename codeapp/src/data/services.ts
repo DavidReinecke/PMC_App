@@ -2,12 +2,12 @@
 // against sample data and Dataverse. Each function throws an Error with a plain message when a rule is broken.
 import { UNASSIGNED, reportPatch, reportState } from './reporting'
 import type { DataProvider } from './provider'
-import { approverRoleFor, approvesGrade, descendantIds } from './access'
+import { approverRoleFor, approvesGrade, descendantIds, roleAppliesIn } from './access'
 import { PERSON_REQUEST_TYPES } from './types'
 import { positionIdMaker } from './positionIds'
 import type {
   ApproverGroup, EventType, HiringAction, IncumbentUpdate, LaborSetting, PayPlan, PayRate, Priority, Position, PositionRequest,
-  RoleName, RoleRow, SelectionStep, Stage,
+  Area, RoleAssignment, RoleName, RoleRow, SelectionStep, Stage,
 } from './types'
 
 export const today = () => new Date().toISOString().slice(0, 10)
@@ -450,7 +450,9 @@ export async function recordDetail(p: DataProvider, homeId: string, toId: string
 }
 
 // ---------- roles ----------
-export async function assignRole(p: DataProvider, d: { person: string; email: string; role: RoleName; areaId: string | null; allAreas: boolean }, actor: Actor) {
+export async function assignRole(p: DataProvider, d: { person: string; email: string; role: RoleName; areaId: string | null; allAreas: boolean }, actor: Actor, actorRoles: RoleAssignment[]) {
+  // A data administrator for one area assigns roles in that area. Only a data administrator for all areas assigns roles in other areas or for all areas.
+  need(d.allAreas ? actorRoles.some((r) => r.role === 'Data administrator' && r.allAreas) : actorRoles.some((r) => r.role === 'Data administrator' && roleAppliesIn(r, d.areaId ?? '')), d.allAreas ? 'Only a data administrator for all areas can assign a role for all areas.' : 'You can only assign roles in an area where you are a data administrator.')
   need(d.person.trim(), 'Enter the person’s name.')
   need(validEmail(d.email), 'Enter a valid sign-in email.')
   if (!d.allAreas) need(d.areaId, 'Choose an area or all areas.')
@@ -502,4 +504,40 @@ export function validateAssumptions(a: LaborAssumptions) {
   need(a.defaultPrep >= 0 && a.defaultPrep <= 100, 'Default Preparedness % must be from 0 to 100.')
   need(a.tempPercent > 0 && a.tempPercent <= 100, 'Temp percent must be from 1 to 100.')
   need(Number.isInteger(a.payStep) && a.payStep >= 1 && a.payStep <= 10, 'Pay step must be a whole number from 1 to 10.')
+}
+
+// ---- geographic areas. Only a data administrator for all areas manages these.
+const needAreaAdmin = (roles: { role: RoleName; allAreas: boolean }[]) => need(roles.some((r) => r.role === 'Data administrator' && r.allAreas), 'Only a data administrator for all areas can manage geographic areas.')
+const cleanCode = (c: string) => c.trim().toUpperCase()
+
+export async function addArea(p: DataProvider, d: { name: string; code: string }, roles: RoleAssignment[]) {
+  needAreaAdmin(roles)
+  need(d.name.trim(), 'Enter the area name.')
+  need(/^[A-Za-z]{2,4}$/.test(d.code.trim()), 'Enter the area code, 2 to 4 letters, for example NR.')
+  const areas = await p.listAreas()
+  need(!areas.some((a) => a.name.trim().toLowerCase() === d.name.trim().toLowerCase()), 'An area with that name already exists.')
+  need(!areas.some((a) => a.code.trim().toUpperCase() === cleanCode(d.code)), 'An area with that code already exists.')
+  return p.createArea({ name: d.name.trim(), code: cleanCode(d.code) })
+}
+
+export async function updateArea(p: DataProvider, a: Area, patch: { name?: string; code?: string; enabled?: boolean }, roles: RoleAssignment[]) {
+  needAreaAdmin(roles)
+  const body: Partial<Area> = {}
+  if (patch.name !== undefined) { need(patch.name.trim(), 'Enter the area name.'); body.name = patch.name.trim() }
+  if (patch.code !== undefined) { need(/^[A-Za-z]{2,4}$/.test(patch.code.trim()), 'Enter the area code, 2 to 4 letters, for example NR.'); body.code = cleanCode(patch.code) }
+  if (patch.enabled !== undefined) {
+    if (!patch.enabled) need((await p.listAreas()).filter((x) => x.enabled !== false && x.id !== a.id).length > 0, 'At least one area must stay available.')
+    body.enabled = patch.enabled
+  }
+  return p.updateArea(a.id, body)
+}
+
+export async function addUnit(p: DataProvider, d: { name: string; code: string; areaId: string }, roles: RoleAssignment[]) {
+  needAreaAdmin(roles)
+  need(d.name.trim(), 'Enter the unit name.')
+  need(/^[A-Za-z0-9]{2,6}$/.test(d.code.trim()), 'Enter the unit code, 2 to 6 letters or digits, for example YR.')
+  const units = await p.listUnits(d.areaId)
+  need(!units.some((u) => u.name.trim().toLowerCase() === d.name.trim().toLowerCase()), 'That area already has a unit with that name.')
+  need(!units.some((u) => (u.code ?? '').toUpperCase() === d.code.trim().toUpperCase()), 'That area already has a unit with that code.')
+  return p.createUnit({ name: d.name.trim(), code: d.code.trim().toUpperCase(), areaId: d.areaId })
 }

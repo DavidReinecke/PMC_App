@@ -93,13 +93,14 @@ Choices made without a canvas equivalent, worth reviewing: clearing an "Add posi
 
 ## Geographic areas
 
-The app is limited to the Northern Rockies for now. The list lives in `codeapp/src/config.ts` (`ENABLED_AREAS`). Everything is still stored per geographic area, so adding another area later needs no data changes:
+A data administrator for all areas manages the areas on the **Areas** tab:
 
-1. Add the area to the Geographic Area table, with its units and positions.
-2. Add its code or name to `ENABLED_AREAS`, for example `['Northern Rockies', 'Great Basin']`.
-3. Give the people there a Role Assignment for that area.
+1. **Add an area** with its name and a 2 to 4 letter code (for example Great Basin, GB). The code starts its org codes and position numbers.
+2. Open **Units** on the area to add its units, each with a unit code (for example YR). New position numbers use `<area code>-<unit code>-<number>`.
+3. Assign roles for the area on the Role Assignments tab. The area is picked by name.
+4. **Turn off** an area to hide it from every list and picker. Its data is kept and returns when you turn it on.
 
-With more than one area listed, chiefs and data administrators get an area picker in the header. Everyone else sees only their own area.
+Run `add-columns.txt` once to add the Enabled column. Until then every area counts as available.
 
 ## Roles
 
