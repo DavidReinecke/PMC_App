@@ -1,27 +1,28 @@
 import type { Position } from '@/data/types'
 
 export const NW = 220, NH = 92, GX = 14
-const SP = 44, RG = 20, TOPGAP = 56
+const RG = 20, TOPGAP = 56
+/** Width of the lane between grid columns. The connector lines run in these lanes, so they never cross a position box. */
+const GG = 30
 /** Vertical distance between tiers. Every position at the same reporting depth sits on the same tier. */
 export const TIER = NH + TOPGAP
-/** Every supervisor's direct reports sit in one row, so each reporting level is a clean tier. */
-export const SPLIT = Number.POSITIVE_INFINITY
 
 export interface Pt { x: number; y: number }
 export type Link =
-  | { kind: 'row'; pc: number; pb: number; bus: number; kids: { id: string; cx: number; y?: number; members?: string[] }[] }
-  | { kind: 'grid'; cx: number; top: number; rows: { bus: number; kids: { id: string; cx: number; y: number }[] }[] }
-  | { kind: 'cols'; spine: number; top: number; rows: { y: number; kids: { id: string; side: 'l' | 'r' }[] }[] }
+  /** A supervisor's direct reports in one row. A grid child contributes its lane x positions in `xs`. */
+  | { kind: 'row'; pc: number; pb: number; bus: number; kids: { id: string; xs: number[]; y?: number; members?: string[] }[] }
+  /** Leaf reports stacked in rows inside one tier. Lanes between the columns carry the lines, and a short stub reaches each box from the side. */
+  | { kind: 'grid'; top: number; lanes: number[]; bottom: number; stubs: { id: string; lane: number; y: number; ex: number }[] }
 
-export interface Layout { pos: Record<string, Pt>; links: Link[]; w: number; h: number }
+/** Each reporting depth is one tier. A tier is as tall as the most rows any of its blocks needs. */
+export interface Layout { pos: Record<string, Pt>; links: Link[]; w: number; h: number; tiers: { top: number; h: number }[] }
 
-/** A supervisor with more than this many leaf reports gets them in a compact grid, one tier per grid row. */
+/** A supervisor with more than this many leaf reports gets them in a compact grid inside the same tier. */
 export const GRID_MIN = 5
 export const GRID_COLS = 3
 
-interface Block { id: string; w: number; h: number; L: number; R: number; kind: 'leaf' | 'row' | 'cols' | 'grid'
-  leaves?: Block[]; gc?: number
-  bl?: Block[]; tw?: number; rows?: Block[][]; rh?: number[]; c0?: number; c1?: number }
+interface Block { id: string; w: number; depth: number; kind: 'leaf' | 'row' | 'grid'
+  leaves?: Block[]; gc?: number; bl?: Block[]; tw?: number }
 
 export function buildTree(positions: Position[]) {
   const byId = new Map(positions.map((p) => [p.id, p]))
@@ -36,106 +37,87 @@ export function buildTree(positions: Position[]) {
 export function computeLayout(rootId: string, kids: Map<string, string[]>, open: Set<string>): Layout {
   const pos: Record<string, Pt> = {}
   const links: Link[] = []
-  const gridCx: Record<string, number> = {}
+  const lanesOf: Record<string, number[]> = {}
+  const need: number[] = []   // height each tier needs
   const visible = (id: string) => (open.has(id) ? kids.get(id) ?? [] : [])
+  const want = (depth: number, h: number) => { need[depth] = Math.max(need[depth] ?? 0, h) }
 
-  function build(id: string): Block {
+  function build(id: string, depth: number): Block {
+    want(depth, NH)
     const ks = visible(id)
-    if (!ks.length) return { id, w: NW, h: NH, L: NW / 2, R: NW / 2, kind: 'leaf' }
-    let bl = ks.map(build)
+    if (!ks.length) return { id, w: NW, depth, kind: 'leaf' }
+    let bl = ks.map((k) => build(k, depth + 1))
     const leaves = bl.filter((b) => b.kind === 'leaf')
     if (leaves.length > GRID_MIN) {
       const gc = Math.min(GRID_COLS, Math.ceil(leaves.length / 2))
       const gr = Math.ceil(leaves.length / gc)
-      const gw = gc * NW + (gc - 1) * GX
-      const grid: Block = { id: `grid:${id}`, kind: 'grid', w: gw, h: NH + (gr - 1) * (NH + TOPGAP), L: gw / 2, R: gw / 2, leaves, gc }
+      want(depth + 1, gr * NH + (gr - 1) * RG)
+      const grid: Block = { id: `grid:${id}`, kind: 'grid', depth: depth + 1, w: gc * NW + (gc - 1) * GG, leaves, gc }
       bl = [...bl.filter((b) => b.kind !== 'leaf'), grid]
     }
-    if (ks.length <= SPLIT) {
-      const tw = bl.reduce((a, b) => a + b.w, 0) + (bl.length - 1) * GX
-      const w = Math.max(NW, tw)
-      return { id, kind: 'row', w, h: NH + TOPGAP + Math.max(...bl.map((b) => b.h)), L: w / 2, R: w / 2, bl, tw }
-    }
-    const rows: Block[][] = []
-    for (let i = 0; i < bl.length; i += 2) rows.push(bl.slice(i, i + 2))
-    let c0 = 0, c1 = 0
-    rows.forEach((r) => { c0 = Math.max(c0, r[0].w); if (r[1]) c1 = Math.max(c1, r[1].w) })
-    const rh = rows.map((r) => Math.max(r[0].h, r[1]?.h ?? 0))
-    const L = Math.max(NW / 2, c0 + SP / 2), R = Math.max(NW / 2, c1 + SP / 2)
-    return { id, kind: 'cols', w: L + R, h: NH + TOPGAP + rh.reduce((a, b) => a + b, 0) + (rows.length - 1) * RG, L, R, rows, rh, c0, c1 }
+    const tw = bl.reduce((a, b) => a + b.w, 0) + (bl.length - 1) * GX
+    return { id, kind: 'row', depth, w: Math.max(NW, tw), bl, tw }
   }
 
-  function place(b: Block, x0: number, y0: number) {
-    const spine = x0 + b.L
-    if (b.kind !== 'grid') pos[b.id] = { x: spine - NW / 2, y: y0 }
+  const root = build(rootId, 0)
+  const tiers: { top: number; h: number }[] = []
+  let y = 0
+  need.forEach((h, d) => { tiers[d] = { top: y, h }; y += h + TOPGAP })
+  const topOf = (d: number) => tiers[d].top
+
+  function place(b: Block, x0: number) {
+    const spine = x0 + b.w / 2
+    const y0 = topOf(b.depth)
+    if (b.kind === 'leaf') { pos[b.id] = { x: spine - NW / 2, y: y0 }; return }
     if (b.kind === 'grid') {
-      const gr = Math.ceil(b.leaves!.length / b.gc!)
-      const rows: { bus: number; kids: { id: string; cx: number; y: number }[] }[] = []
-      for (let r = 0; r < gr; r++) {
-        const row = b.leaves!.slice(r * b.gc!, (r + 1) * b.gc!)
-        const rw = row.length * NW + (row.length - 1) * GX
-        const y = y0 + r * (NH + TOPGAP)
-        const kids = row.map((k, i) => { const x = x0 + (b.w - rw) / 2 + i * (NW + GX); pos[k.id] = { x, y }; return { id: k.id, cx: x + NW / 2, y } })
-        rows.push({ bus: y - TOPGAP / 2, kids })
-      }
-      gridCx[b.id] = x0 + b.w / 2
-      links.push({ kind: 'grid', cx: x0 + b.w / 2, top: y0 - TOPGAP / 2, rows })
-    } else if (b.kind === 'row') {
-      let rx = x0 + (b.w - b.tw!) / 2
-      const ry = y0 + NH + TOPGAP
-      b.bl!.forEach((k) => { place(k, rx, ry); rx += k.w + GX })
-      links.push({ kind: 'row', pc: spine, pb: y0 + NH, bus: y0 + NH + TOPGAP / 2, kids: b.bl!.map((k) => k.kind === 'grid' ? { id: k.id, cx: gridCx[k.id], y: y0 + NH + TOPGAP / 2, members: k.leaves!.map((l) => l.id) } : { id: k.id, cx: pos[k.id].x + NW / 2 }) })
-    } else if (b.kind === 'cols') {
-      let y = y0 + NH + TOPGAP
-      const rows: { y: number; kids: { id: string; side: 'l' | 'r' }[] }[] = []
-      b.rows!.forEach((r, ri) => {
-        const kidsInRow: { id: string; side: 'l' | 'r' }[] = []
-        place(r[0], spine - SP / 2 - r[0].w, y); kidsInRow.push({ id: r[0].id, side: 'l' })
-        if (r[1]) { place(r[1], spine + SP / 2, y); kidsInRow.push({ id: r[1].id, side: 'r' }) }
-        rows.push({ y: y + NH / 2, kids: kidsInRow })
-        y += b.rh![ri] + RG
+      const gc = b.gc!, gr = Math.ceil(b.leaves!.length / gc)
+      // lanes sit between columns. Columns 0 and 1 use the first lane, column 2 the second, and so on
+      const lanes = Array.from({ length: gc - 1 }, (_, i) => x0 + (i + 1) * NW + i * GG + GG / 2)
+      const stubs: { id: string; lane: number; y: number; ex: number }[] = []
+      b.leaves!.forEach((k, i) => {
+        const r = Math.floor(i / gc), c = i % gc
+        const x = x0 + c * (NW + GG), yy = y0 + r * (NH + RG)
+        pos[k.id] = { x, y: yy }
+        const lane = c === 0 ? 0 : c - 1 === 0 ? 0 : c - 1
+        stubs.push({ id: k.id, lane: lanes[Math.min(lane, lanes.length - 1)], y: yy + NH / 2, ex: c === 0 ? x + NW : x })
       })
-      links.push({ kind: 'cols', spine, top: y0 + NH, rows })
+      lanesOf[b.id] = lanes
+      links.push({ kind: 'grid', top: y0 - TOPGAP / 2, lanes, bottom: y0 + (gr - 1) * (NH + RG) + NH / 2, stubs })
+      return
     }
+    pos[b.id] = { x: spine - NW / 2, y: y0 }
+    let rx = x0 + (b.w - b.tw!) / 2
+    b.bl!.forEach((k) => { place(k, rx); rx += k.w + GX })
+    const bus = topOf(b.depth + 1) - TOPGAP / 2
+    links.push({ kind: 'row', pc: spine, pb: y0 + NH, bus, kids: b.bl!.map((k) => k.kind === 'grid' ? { id: k.id, xs: lanesOf[k.id], y: bus, members: k.leaves!.map((l) => l.id) } : { id: k.id, xs: [pos[k.id].x + NW / 2] }) })
   }
-
-  const root = build(rootId)
-  place(root, 0, 0)
-  return { pos, links, w: root.w, h: root.h }
+  place(root, 0)
+  const last = tiers[tiers.length - 1]
+  return { pos, links, w: root.w, h: last.top + last.h, tiers }
 }
 
 /** SVG path data for every connector. Highlighted paths trace the line from the top to one selected position. */
 export function linkPaths(layout: Layout, onPath: Set<string>): { d: string; on: boolean }[] {
   const out: { d: string; on: boolean }[] = []
   const hi: { d: string; on: boolean }[] = []
+  const gridOf = new Map<string, Extract<Link, { kind: 'grid' }>>()
+  layout.links.forEach((L) => { if (L.kind === 'grid') L.stubs.forEach((s) => gridOf.set(s.id, L)) })
   for (const L of layout.links) {
     if (L.kind === 'row') {
-      const xs = [...L.kids.map((k) => k.cx), L.pc]
+      const xs = [...L.kids.flatMap((k) => k.xs), L.pc]
       out.push({ d: `M${L.pc} ${L.pb}V${L.bus}`, on: false }, { d: `M${Math.min(...xs)} ${L.bus}H${Math.max(...xs)}`, on: false })
       for (const k of L.kids) {
-        const top = k.y ?? layout.pos[k.id].y
-        out.push({ d: `M${k.cx} ${L.bus}V${top}`, on: false })
-        if (onPath.has(k.id) || k.members?.some((m) => onPath.has(m))) hi.push({ d: `M${L.pc} ${L.pb}V${L.bus}H${k.cx}V${top}`, on: true })
+        if (k.members) continue   // a grid draws its own drops from the bus
+        out.push({ d: `M${k.xs[0]} ${L.bus}V${layout.pos[k.id].y}`, on: false })
+        if (onPath.has(k.id)) hi.push({ d: `M${L.pc} ${L.pb}V${L.bus}H${k.xs[0]}V${layout.pos[k.id].y}`, on: true })
       }
-    } else if (L.kind === 'grid') {
-      const last = L.rows[L.rows.length - 1].bus
-      out.push({ d: `M${L.cx} ${L.top}V${last}`, on: false })
-      for (const R of L.rows) {
-        const xs = [...R.kids.map((k) => k.cx), L.cx]
-        out.push({ d: `M${Math.min(...xs)} ${R.bus}H${Math.max(...xs)}`, on: false })
-        for (const k of R.kids) {
-          out.push({ d: `M${k.cx} ${R.bus}V${k.y}`, on: false })
-          if (onPath.has(k.id)) hi.push({ d: `M${L.cx} ${L.top}V${R.bus}H${k.cx}V${k.y}`, on: true })
-        }
+      for (const k of L.kids) if (k.members) for (const m of k.members) if (onPath.has(m)) {
+        const g = gridOf.get(m)!, st = g.stubs.find((s) => s.id === m)!, q = layout.pos[m]
+        hi.push({ d: `M${L.pc} ${L.pb}V${L.bus}H${st.lane}V${st.y}H${st.ex}`, on: true }); void q
       }
     } else {
-      const last = L.rows[L.rows.length - 1].y
-      out.push({ d: `M${L.spine} ${L.top}V${last}`, on: false })
-      for (const R of L.rows) for (const k of R.kids) {
-        const q = layout.pos[k.id], ex = k.side === 'l' ? q.x + NW : q.x
-        out.push({ d: `M${L.spine} ${R.y}H${ex}`, on: false })
-        if (onPath.has(k.id)) hi.push({ d: `M${L.spine} ${L.top}V${R.y}H${ex}`, on: true })
-      }
+      for (const lane of L.lanes) out.push({ d: `M${lane} ${L.top}V${L.bottom}`, on: false })
+      for (const s of L.stubs) out.push({ d: `M${s.lane} ${s.y}H${s.ex}`, on: false })
     }
   }
   return [...out, ...hi]

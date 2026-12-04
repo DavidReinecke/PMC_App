@@ -3,7 +3,7 @@ import type { Position } from '@/data/types'
 import { FIRST_UNIT, compareUnits } from '@/data/sort'
 import { onChartIds } from '@/data/reporting'
 import { displayTitle, hasCustomTitle } from '@/data/titles'
-import { NH, NW, TIER, buildTree, computeLayout, linkPaths } from './orgLayout'
+import { NH, NW, buildTree, computeLayout, linkPaths } from './orgLayout'
 import { isUnderOrg, orgLabel, orgOptions } from '@/data/orgCodes'
 
 interface Props { positions: Position[]; unitNames: string[]; selectedId: string | null; onSelect: (id: string | null) => void; onShowUnassigned?: () => void }
@@ -161,8 +161,8 @@ export default function OrgChart({ positions: everyPosition, unitNames: allUnitN
       >
         <div className="hint">Click a position for details · drag to pan · scroll to zoom</div>
         <div className={'world' + (animate ? ' anim' : '')} style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.s})` }}>
-          {Array.from({ length: Math.round((layout.h - NH) / TIER) + 1 }, (_, d) => (
-            <div key={d} className={'tier' + (d % 2 ? ' alt' : '')} style={{ top: d * TIER - 28, height: TIER, width: layout.w + 800 }}><span>Tier {d + 1}</span></div>
+          {layout.tiers.map((t, d) => (
+            <div key={d} className={'tier' + (d % 2 ? ' alt' : '')} style={{ top: t.top - 28, height: t.h + 56, width: layout.w + 800 }}><span>Tier {d + 1}</span></div>
           ))}
           <svg className="links" width={layout.w} height={layout.h}>
             {paths.map((p, i) => <path key={i} d={p.d} className={p.on ? 'on' : ''} />)}

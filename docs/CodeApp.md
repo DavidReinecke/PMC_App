@@ -289,3 +289,7 @@ Open a hiring action on Vacancies & Hiring. Right under the requestor, **Approva
 ## Selected person on the Table of Organization
 
 From the day a selection is approved until HR marks onboarding complete, the Incumbent column and the position drawer show the selected person and their entry on duty date, for example "Selected: Jordan Ellis · EOD Dec 24, 2026" ("EOD date not set" until HR sets it). Until the EOD date arrives the position keeps its current occupant (a detailer, for example). The person becomes the incumbent when the entry on duty is recorded, and the Selected line disappears when HR marks onboarding complete.
+
+## Org chart layout
+
+Everyone at the same reporting depth sits in the same tier. When a supervisor has more than five direct reports without reports of their own, those positions are stacked in rows (three per row) inside that tier, and the tier grows taller to hold them. Connector lines run in the lanes between columns, so a line never passes through a position box.
